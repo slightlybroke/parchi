@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, ChevronRight, ClipboardList, Plus, ShieldCheck } from "lucide-react";
 import { useState, type FormEvent } from "react";
-import { canManage, visibleDocuments, visibleTasks } from "./demo";
+import { canManage, canRead } from "./demo";
 import { actors, dateLabel, family, kinds, patients, type ActorId, type CareTask, type Kind, type TaskStatus } from "./fixtures";
 import { Empty, Notice, PageTitle, SectionTitle, Status } from "./ui";
 import { Avatar, PatientPicker, useDemo } from "./workspace";
@@ -21,22 +21,24 @@ export function Circle() {
     !state.grants.some((grant) => grant.patientId === request.patient && grant.recipient === request.actor && grant.kind === request.kind && !grant.revoked));
   const hasScope = grants.some((grant) => grant.recipient === (self ? recipient : state.actor) && grant.kind === kind && !grant.revoked);
 
-  function submit(event: FormEvent<HTMLFormElement>) {
+  async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (hasScope || (self && recipient === state.actor)) return;
-    dispatch(self ? { type: "consent", recipient, kind } : { type: "request", kind });
-    setFeedback(self ? "Demo access granted." : "Demo access request saved.");
+    if (await dispatch(self ? { type: "consent", recipient, kind } : { type: "request", kind })) {
+      setFeedback(self ? "Demo access granted." : "Demo access request saved.");
+    }
   }
   return <>
     <PageTitle title="Parchi Circle" description="Manage who can see the records a family member chooses to share." action={<PatientPicker />} />
     <div className="module-columns">
       <section><SectionTitle title="Family members" /><div className="row-list">{patients.map((person) =>
         <div className="member-row" key={person}><Avatar person={person} /><div className="row-copy"><strong>{family[person].fullName}</strong><small>{state.relationships[state.actor]?.[person] || family[person].role}</small></div>{state.actor === person && <Status tone="good">You</Status>}</div>)}</div>
-        {state.patient !== state.actor && <form className="panel form-stack spaced" onSubmit={(event) => {
+        {state.patient !== state.actor && <form className="panel form-stack spaced" onSubmit={async (event) => {
           event.preventDefault();
           const label = String(new FormData(event.currentTarget).get("relationship"));
-          dispatch({ type: "relationship", person: state.patient, label });
-          setRelationshipFeedback(label.trim() ? "Relationship label saved." : "Default relationship label restored.");
+          if (await dispatch({ type: "relationship", person: state.patient, label })) {
+            setRelationshipFeedback(label.trim() ? "Relationship label saved." : "Default relationship label restored.");
+          }
         }}>
           <label>Relationship label for {family[state.patient].name}
             <input name="relationship" maxLength={32} defaultValue={state.relationships[state.actor]?.[state.patient] ?? ""} placeholder={family[state.patient].role} />
@@ -48,12 +50,12 @@ export function Circle() {
       </section>
       <section><SectionTitle title={`Access to ${family[state.patient].name}’s records`} />
         <form className="panel form-stack" onSubmit={submit}>
-          <Notice title="Simulated permissions">Consent changes the views in this browser demo.</Notice>
+          <Notice title="Demo-only identity">The server checks these permissions against fictional records.</Notice>
           {self && <label>Share with<select value={recipient} onChange={(event) => setRecipient(event.target.value as ActorId)}>
             {actors.map((actor) => <option key={actor} value={actor} disabled={actor === state.actor}>{family[actor].name}</option>)}
           </select></label>}
           <label>Record scope<select value={kind} onChange={(event) => setKind(event.target.value as Kind)}>{kinds.map((item) => <option key={item}>{item}</option>)}</select></label>
-          <button className="button primary" type="submit" disabled={hasScope || (self ? recipient === state.actor : canManage(state.actor, state.patient) || requests.some((request) => request.actor === state.actor && request.kind === kind))}><ShieldCheck size={17} />{self ? "Grant read access" : "Request read access"}</button>
+          <button className="button primary" type="submit" disabled={hasScope || (self ? recipient === state.actor : canRead(state, state.patient, kind) || requests.some((request) => request.actor === state.actor && request.kind === kind))}><ShieldCheck size={17} />{self ? "Grant read access" : "Request read access"}</button>
           {feedback && <p role="status">{feedback}</p>}
           {!self && <p className="help">Only the patient can grant or revoke access. Switch to Papa to demonstrate consent for Papa’s records.</p>}
         </form>
@@ -64,8 +66,8 @@ export function Circle() {
         <div className="row-list">
           {grants.map((grant) => <div key={`${grant.recipient}-${grant.kind}`} className="member-row">
             <Avatar person={grant.recipient} /><div className="row-copy"><strong>{family[grant.recipient].name} · {grant.kind}</strong><small>Read access · {grant.revoked ? "Revoked" : "Granted"}</small></div>
-            {self && !grant.revoked && <button type="button" className="button secondary" onClick={() => {
-              dispatch({ type: "consent", recipient: grant.recipient, kind: grant.kind, revoke: true }); setFeedback("Demo access revoked.");
+            {self && !grant.revoked && <button type="button" className="button secondary" onClick={async () => {
+              if (await dispatch({ type: "consent", recipient: grant.recipient, kind: grant.kind, revoke: true })) setFeedback("Demo access revoked.");
             }}>Revoke</button>}
           </div>)}
           {requests.map((request) => <div className="member-row" key={`${request.actor}-${request.kind}`}><Avatar person={request.actor} /><div className="row-copy"><strong>{family[request.actor].name} · {request.kind}</strong><small>Read access requested</small></div></div>)}
@@ -87,27 +89,23 @@ export function Care({ id, fromAsk }: { id?: string; fromAsk?: boolean }) {
   const [showForm, setShowForm] = useState(fromAsk ?? false);
   const [filter, setFilter] = useState<"all" | "open" | "history">("all");
   const router = useRouter();
-  const tasks = visibleTasks(state);
+  const tasks = state.tasks;
   const task = tasks.find((item) => item.id === id);
-  const managed = canManage(state.actor, state.patient);
-  const records = visibleDocuments(state).filter((doc) => doc.patientId === state.patient && state.events.some((event) => event.documentId === doc.id));
+  const managed = canManage(state, state.patient);
+  const records = state.documents.filter((doc) => doc.patientId === state.patient && state.events.some((event) => event.documentId === doc.id));
 
-  function draft(event: FormEvent<HTMLFormElement>) {
+  async function draft(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const data = new FormData(event.currentTarget);
     const title = String(data.get("title")).trim();
     if (!title || !managed) return;
-    const id = crypto.randomUUID();
-    dispatch({ type: "draft", task: {
-      id, title, patientId: state.patient, creator: state.actor, assignee: data.get("assignee") as ActorId,
-      due: String(data.get("due")), sourceId: String(data.get("source")) || undefined, status: "Draft",
-      history: [{ actor: state.actor, action: "Draft", at: new Date().toISOString() }],
-    } });
-    router.push(`/care/${id}`);
+    const result = await dispatch({ type: "draft", title, assignee: data.get("assignee") as ActorId,
+      due: String(data.get("due")), sourceId: String(data.get("source")) || undefined });
+    if (result?.id) router.push(`/care/${result.id}`);
   }
 
   if (id) {
-    const source = visibleDocuments(state).find((doc) => doc.id === task?.sourceId);
+    const source = state.documents.find((doc) => doc.id === task?.sourceId);
     const transitions: { label: string; status: TaskStatus; show: boolean }[] = task ? [
       { label: "Assign task", status: "Assigned", show: task.status === "Draft" && task.creator === state.actor },
       { label: "Accept responsibility", status: "Accepted", show: task.status === "Assigned" && task.assignee === state.actor },
@@ -122,7 +120,7 @@ export function Care({ id, fromAsk }: { id?: string; fromAsk?: boolean }) {
           {task.due && <p>Due {dateLabel(task.due)}</p>}
           {source && <Link className="text-link" href={`/vault/${source.id}`}>Open source · {source.title}</Link>}
           <div className="action-row">{transitions.filter((step) => step.show).map(({ label, status }) =>
-            <button type="button" className={`button ${status === "Cancelled" ? "secondary" : "primary"}`} key={status} onClick={() => dispatch({ type: "task", id, status, at: new Date().toISOString() })}>{label}</button>)}</div>
+            <button type="button" className={`button ${status === "Cancelled" ? "secondary" : "primary"}`} key={status} onClick={() => dispatch({ type: "task", id, status })}>{label}</button>)}</div>
         </section>
         <section><SectionTitle title="Task history" /><ol className="row-list">{task.history.map((item) => <li className="member-row" key={item.action}>
           <Avatar person={item.actor} size="small" /><div className="row-copy"><strong>{item.action} · {family[item.actor].name}</strong><small>{dateLabel(item.at)}</small></div>

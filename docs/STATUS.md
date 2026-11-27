@@ -28,6 +28,15 @@
 - Windows diagnostics confirmed Node 24.21.0, npm 11.19.0, Git 2.55.0.windows.5, Docker CLI and live Linux engine 29.8.2, Compose v5.6.0, WSL 3.0.5.0 and off-PATH Python 3.12.10 and 3.13.15. WSL runtime checks require the normal Windows context. The Python Install Manager reported an automatic update to 26.4 during runtime inventory.
 - See the [checkpoint and migration review](PHASE-1-CHECKPOINT.md) for executable paths, recommended configuration and the frontend-to-API handoff. Phase 2 remains pending approval.
 
+## Phase 2 · 28 November 2026 IST
+
+- Added the two-service Compose foundation, pinned image and Python dependencies, FastAPI routes, SQLite migration and idempotent synthetic seed, persistent private originals, server-owned demo sessions, scoped consent, append-only review events, discrepancies and task audit history.
+- Replaced the browser domain reducer with a typed same-origin API client. Vault, Memory, Ask, Circle and Care use server-confirmed changes and scoped projections. Preserved layouts, navigation and brand assets. Old browser demo state is ignored. The file picker and field extraction remain illustrative, and the microphone offers typed fallback.
+- `npm run lint`, `npm run build` and `npm run typecheck` passed. The Python 3.12.16 test image ran five automated API tests successfully. Starlette emitted an HTTPX compatibility deprecation warning from the test-only dependency.
+- `docker compose up --build -d --wait` and a fresh named Compose project both reached healthy web and API services without a `.env`. Chrome reached the main screen on port 3000, reviewed seeded samples, exercised scoped Ask and direct source reads, and completed a task. Out-of-scope reads and a revoked source were denied. Public original and database paths served no private bytes. Chrome also checked Home at 390 and 1440 px and verified the unavailable-service retry without a local fallback.
+- Restarted both containers with `docker compose -p parchi-phase2-review restart`. Verified the reviewed event, private original and completed care handover before and after restart. The review instance retains the fictional test changes.
+- Remaining scope includes bounded PDF/image ingestion, richer review and correction behavior, and later workflow hardening. Next proposed milestone is Phase 3 Vault and Memory. Stop for review.
+
 ## Update template
 - Date / phase:
 - Completed:

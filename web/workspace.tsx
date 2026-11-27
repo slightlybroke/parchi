@@ -4,8 +4,9 @@ import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { AudioLines, BookOpen, ChevronDown, ClipboardList, FolderClosed, House, Info, UsersRound } from "lucide-react";
-import { createContext, useContext, useEffect, useReducer, type Dispatch, type ReactNode } from "react";
-import { demoReducer, initialDemo, type Demo } from "./demo";
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { ApiError, openWorkspace, updateWorkspace } from "./api";
+import type { Action, Demo, Snapshot } from "./demo";
 import { actors, family, patients, type ActorId, type PersonId } from "./fixtures";
 
 const navigation = [
@@ -17,20 +18,12 @@ const navigation = [
   { href: "/care", title: "Care", icon: ClipboardList },
 ];
 const mobileOrder = [0, 1, 3, 5, 4];
-const DemoContext = createContext<{ state: Demo; dispatch: Dispatch<Parameters<typeof demoReducer>[1]> } | null>(null);
+const DemoContext = createContext<{ state: Demo; dispatch: (action: Action) => Promise<{ id?: string } | undefined> } | null>(null);
 export function useDemo() {
   const context = useContext(DemoContext);
   if (!context) throw new Error("Parchi workspace unavailable");
   return context;
 }
-const storageKey = "parchi-phase1-v1";
-type WorkspaceState = { demo: Demo; ready: boolean };
-type WorkspaceAction = Parameters<typeof demoReducer>[1] | { type: "restore"; demo: Demo };
-function workspaceReducer(state: WorkspaceState, action: WorkspaceAction): WorkspaceState {
-  return action.type === "restore" ? { demo: action.demo, ready: true } :
-    { ...state, demo: demoReducer(state.demo, action) };
-}
-
 export function Avatar({ person, size = "normal" }: { person: PersonId; size?: "normal" | "small" }) {
   const member = family[person];
   return <span aria-hidden="true" className={`avatar ${member.color} ${size}`}>{member.initials}</span>;
@@ -40,34 +33,65 @@ export function PatientPicker() {
   return <label className="select-wrap">
     <span className="sr-only">Active patient</span>
     <select value={state.patient} onChange={(event) => dispatch({ type: "patient", patient: event.target.value as PersonId })}>
-      {patients.map((person) => <option key={person} value={person}>{family[person].name}</option>)}
+      {patients.map((person) => <option key={person} value={person}>{state.family[person].name}</option>)}
     </select><ChevronDown size={14} aria-hidden="true" />
   </label>;
 }
 export function Workspace({ children }: { children: ReactNode }) {
-  const [{ demo: state, ready }, dispatch] = useReducer(workspaceReducer, { demo: initialDemo, ready: false });
+  const [snapshot, setSnapshot] = useState<Snapshot>();
+  const [patient, setPatient] = useState<PersonId>("papa");
+  const [error, setError] = useState("");
+  const [switching, setSwitching] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [retry, setRetry] = useState(0);
+  const pending = useRef(false);
+  const state = snapshot && { ...snapshot, patient };
   const path = usePathname();
   useEffect(() => {
-    let demo = initialDemo;
-    try {
-      const stored = localStorage.getItem(storageKey);
-      if (stored) demo = { ...initialDemo, ...JSON.parse(stored) as Demo };
-    } catch { /* An unavailable browser store starts a fresh demo. */ }
-    dispatch({ type: "restore", demo });
-  }, []);
-  useEffect(() => {
-    if (ready) {
-      try { localStorage.setItem(storageKey, JSON.stringify(state)); }
-      catch { /* The demo remains usable in memory. */ }
+    const controller = new AbortController();
+    openWorkspace(controller.signal).then((data) => {
+      if (!pending.current && !controller.signal.aborted) setSnapshot(data);
+    }).catch(() => {
+      if (!pending.current && !controller.signal.aborted) {
+        setSnapshot(undefined);
+        setError("The Parchi service is unavailable. Try again.");
+      }
+    });
+    return () => controller.abort();
+  }, [path, retry]);
+
+  async function dispatch(action: Action) {
+    if (action.type === "patient") {
+      setPatient(action.patient);
+      return {};
     }
-  }, [ready, state]);
+    if (!state || pending.current) return;
+    pending.current = true;
+    setSaving(true);
+    setError("");
+    if (action.type === "actor") setSwitching(true);
+    try {
+      const result = await updateWorkspace(state, action);
+      setSnapshot(result.snapshot);
+      return { id: result.id };
+    } catch (failure) {
+      if (!(failure instanceof ApiError) || failure.status === 401 || failure.status >= 500 || action.type === "actor") {
+        setSnapshot(undefined);
+      }
+      setError(failure instanceof ApiError ? failure.message : "The Parchi service is unavailable. Try again.");
+    } finally {
+      pending.current = false;
+      setSwitching(false);
+      setSaving(false);
+    }
+  }
 
   function navLink(index: number, mobile = false) {
     const { href, title, icon: Icon, mobile: short } = navigation[index];
     const active = href === "/" ? path === "/" : path.startsWith(href) || (mobile && index === 1 && path === "/memory");
     return <Link key={href} href={href} aria-current={active ? "page" : undefined} className={`nav-link ${index === 3 ? "voice-nav" : ""}`}><Icon size={19} strokeWidth={1.75} aria-hidden="true" /><span>{mobile ? short ?? title : title}</span></Link>;
   }
-  return <DemoContext.Provider value={{ state, dispatch }}>
+  return <DemoContext.Provider value={state ? { state, dispatch } : null}>
     <a className="skip" href="#workspace-main">Skip to content</a>
     <div className="app-frame">
       <aside className="sidebar">
@@ -82,16 +106,20 @@ export function Workspace({ children }: { children: ReactNode }) {
           <span className="workspace-name"><UsersRound size={16} aria-hidden="true" /> Family workspace</span>
           <div className="top-controls">
             <span className="demo-label"><span /> <span>Demo mode</span></span>
-            <div className="identity"><Avatar person={state.actor} size="small" />
+            {state && <div className="identity"><Avatar person={state.actor} size="small" />
               <label className="select-wrap"><span className="sr-only">Demo identity</span>
-                <select value={state.actor} onChange={(event) => dispatch({ type: "actor", actor: event.target.value as ActorId })}>
-                  {actors.map((actor) => <option key={actor} value={actor}>{family[actor].name}</option>)}
+                <select disabled={saving} value={state.actor} onChange={(event) => dispatch({ type: "actor", actor: event.target.value as ActorId })}>
+                  {actors.map((actor) => <option key={actor} value={actor}>{state.family[actor].name}</option>)}
                 </select><ChevronDown size={14} aria-hidden="true" />
               </label>
-            </div>
+            </div>}
           </div>
         </header>
-        <main id="workspace-main" tabIndex={-1} className="main" aria-busy={!ready}>{ready ? children : <p role="status">Opening the demo workspace…</p>}</main>
+        <main id="workspace-main" tabIndex={-1} className="main" aria-busy={switching || (!state && !error)}>
+          {error && <p role="alert" className="notice denied">{error}</p>}
+          {!state && error && <button className="button secondary" onClick={() => { setError(""); setRetry(retry + 1); }}>Retry workspace</button>}
+          {state && !switching ? children : !error && <p role="status">Opening the demo workspace…</p>}
+        </main>
       </div>
       <nav className="mobile-nav" aria-label="Mobile workspace">{mobileOrder.map((index) => navLink(index, true))}</nav>
     </div>

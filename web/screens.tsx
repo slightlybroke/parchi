@@ -5,7 +5,8 @@ import { useRouter } from "next/navigation";
 import { ArrowDownRight, ArrowRight, ArrowUpRight, AudioLines, CalendarDays, ChevronRight, FileText, Mic, Send, ShieldCheck } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { Care, Circle, TaskRow } from "./collaboration";
-import { answerQuestion, canManage, discrepancy, reviewedRecords, visibleDocuments, visibleTasks, type AskResult } from "./demo";
+import { askApi } from "./api";
+import { canManage, discrepancy, type AskResult } from "./demo";
 import { dateLabel, family, patients, prompts } from "./fixtures";
 import { DocumentScreen, Memory, Vault } from "./records";
 import { Empty, Notice, PageTitle, RecordLink, SectionTitle, Status } from "./ui";
@@ -19,9 +20,9 @@ function Waveform() {
 
 function Home() {
   const { state, dispatch } = useDemo();
-  const documents = visibleDocuments(state).filter((doc) => doc.patientId === state.patient).sort((a,b) => b.date.localeCompare(a.date));
-  const tasks = visibleTasks(state).filter((task) => task.patientId === state.patient && ["Assigned", "Accepted"].includes(task.status));
-  const conflict = discrepancy(reviewedRecords(state, state.patient));
+  const documents = state.documents.filter((doc) => doc.patientId === state.patient).sort((a,b) => b.date.localeCompare(a.date));
+  const tasks = state.tasks.filter((task) => task.patientId === state.patient && ["Assigned", "Accepted"].includes(task.status));
+  const conflict = discrepancy(state, state.patient);
   const pending = documents.filter((doc) => !state.events.some((event) => event.documentId === doc.id));
   return <>
     <header className="home-heading">
@@ -95,10 +96,23 @@ function Ask() {
   const [input, setInput] = useState("");
   const [submitted, setSubmitted] = useState("");
   const [mic, setMic] = useState(false);
-  const result = submitted ? answerQuestion(state, submitted) : null;
-  function submit(event: FormEvent<HTMLFormElement>) {
+  const [result, setResult] = useState<AskResult>();
+  const [loading, setLoading] = useState(false);
+  const [failed, setFailed] = useState(false);
+  async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (input.trim()) setSubmitted(input.trim());
+    if (!input.trim() || loading) return;
+    setSubmitted(input.trim());
+    setLoading(true);
+    setFailed(false);
+    setResult(undefined);
+    try {
+      setResult(await askApi(state.patient, input.trim()));
+    } catch {
+      setFailed(true);
+    } finally {
+      setLoading(false);
+    }
   }
   return <>
     <PageTitle title="Ask Parchi" description="Find information already documented in your family’s records." action={<PatientPicker />} />
@@ -109,10 +123,12 @@ function Ask() {
       {mic && <Notice title="Microphone unavailable in this prototype">Type your question or try a sample. The demo does not record or transcribe audio.</Notice>}
       <form className="question-form" onSubmit={submit}><label className="sr-only" htmlFor="question">Your question</label>
         <input id="question" value={input} onChange={(event) => setInput(event.target.value)} maxLength={240} placeholder="e.g. Find Papa’s latest prescription" />
-        <button type="submit" className="button primary" disabled={!input.trim()}><Send size={17} aria-hidden="true" /> Ask</button>
+        <button type="submit" className="button primary" disabled={!input.trim() || loading}><Send size={17} aria-hidden="true" /> Ask</button>
       </form>
     </section>
-    {result && <section className="result-region" aria-live="polite" aria-label="Simulated answer"><SectionTitle title="From the records" /><p className="submitted-question" dir="auto">{submitted}</p><AskResultView result={result} /></section>}
+    {loading && <p role="status">Searching fictional records…</p>}
+    {failed && <p role="alert" className="notice denied">Ask is unavailable. Try submitting again.</p>}
+    {result && <section className="result-region" aria-live="polite" aria-label="Fictional record result"><SectionTitle title="From the records" /><p className="submitted-question" dir="auto">{submitted}</p><AskResultView result={result} /></section>}
     <div className="suggestions"><strong>Try an example</strong><div className="action-row">{prompts.map((prompt) =>
       <button className="button secondary suggestion" key={prompt.label} type="button" lang={prompt.lang} onClick={() => {
         setInput(prompt.query); document.getElementById("question")?.focus();
@@ -129,7 +145,7 @@ export function Screen({ section, id, review }: { section: string; id?: string; 
     case "memory": return <Memory />;
     case "ask": return <Ask key={contextKey} />;
     case "circle": return <Circle key={contextKey} />;
-    case "care": return id === "new" && !canManage(state.actor, state.patient) ?
+    case "care": return id === "new" && !canManage(state, state.patient) ?
       <Notice tone="denied" title="Task drafting unavailable"><button className="text-link" onClick={() => router.push("/care")}>Back to Care</button></Notice> :
       <Care key={`${contextKey}:${id}`} id={id === "new" ? undefined : id} fromAsk={id === "new"} />;
     default: return <Home />;

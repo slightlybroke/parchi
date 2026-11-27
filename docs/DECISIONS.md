@@ -40,3 +40,13 @@ Record future decisions with date, alternatives, tradeoffs and approval status. 
 | Develop and test the backend in the Python 3.12 service image | Proposed for Phase 2 | Windows Docker CLI, Linux engine and Compose work by absolute path. Host Python 3.12 is available as an optional native debugging path. |
 | Start API-backed sessions from a versioned fictional seed | Proposed for integration | Phase 1 browser state has simulated identity and consent. Keep it out of the authoritative database. |
 | Keep the existing screens and move domain decisions behind a typed same-origin API | Proposed for integration | Forms, navigation and result components carry forward. The server owns scoped reads, evidence, review state and task transitions. See the [readiness and migration review](PHASE-1-CHECKPOINT.md). |
+
+## Phase 2 foundation
+
+| Decision | Status | Reason |
+|---|---|---|
+| Pinned Node and Python images, standalone Next.js and one Uvicorn worker | Implemented | Two services, with only the web service published. A named volume stores SQLite and immutable fictional originals. |
+| FastAPI 0.165.0, Pydantic 2.14.4, Uvicorn 0.38.0 and test-only HTTPX 0.28.1 | Implemented | Routing, validated inputs, ASGI serving and in-container endpoint tests. Runtime and test dependency versions are pinned. SQLite and migrations use the Python standard library. |
+| Same-origin workspace projection with direct checked resource endpoints | Implemented | Preserves the existing frontend without duplicating domain mutation logic. Session cookies are opaque, HttpOnly and scoped to the synthetic demo. Actor switches rotate the session. |
+| Versioned seed and consent separated from relationships | Implemented | Initial caregiver consent is explicit per record kind. Relationship labels confer no access. Originals, record queries and source references use current scopes. |
+| Fixture-only intake and bounded Ask | Implemented for the foundation | Seed samples exercise review, timeline and discrepancy workflows. Real file ingestion and broader vertical workflow hardening remain follow-up milestones. |

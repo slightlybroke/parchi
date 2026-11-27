@@ -2,16 +2,41 @@
 
 Your family's health, on record.
 
-## Run the Phase 1 prototype
+## Start the synthetic demo
 
-Use Node 24 and npm. From the repository root:
+From the repository root with a running Docker engine and Compose:
 
 ```sh
-npm ci
-npm run dev
+docker compose up --build -d --wait
+docker compose ps
 ```
 
-Open [localhost:3000](http://localhost:3000). This phase runs entirely in the browser with fictional fixtures. It requires no environment file, API keys, Python or Docker. Use the **Demo identity** control to switch roles. State is saved to this browser's local storage. Open a fresh browser profile or clear this site's storage for the initial scenario.
+Open [localhost:3000](http://localhost:3000). Compose starts Next.js and a private FastAPI service and seeds a persistent SQLite volume with fictional records. Setup requires no environment file, API keys or host Python. Use **Demo identity** to switch roles. Anyone with access to this synthetic demo can switch personas. Keep real patient information out of Parchi.
+
+On Windows, if Docker Desktop is running and its CLI is absent from PATH, invoke it with `& "$env:LOCALAPPDATA\Programs\DockerDesktop\resources\bin\docker.exe"` in regular PowerShell.
+
+### Lifecycle and troubleshooting
+
+```sh
+docker compose logs --tail=100 web api
+docker compose exec api python --version
+docker compose restart
+docker compose down
+```
+
+`docker compose down` keeps the database and originals. To explicitly erase this project's demo data and sessions, run `docker compose down --volumes`, then start again. That reset is destructive. For an isolated test instance, use a separate Compose project name after freeing port 3000.
+
+For direct frontend development, use Node 24 with `npm ci` and `npm run dev`. Run the API separately and set `PARCHI_API_ORIGIN` in that shell if it differs from `http://127.0.0.1:8000`. The default Compose API stays internal. `.env.example` documents optional host settings. A frontend with an unavailable API shows a retry state.
+
+### Checks
+
+```sh
+npm run lint
+npm run build
+npm run typecheck
+docker build -f api/Dockerfile --target test -t parchi-api-test .
+docker run --rm parchi-api-test
+```
 
 ## Review the golden journey
 
@@ -22,6 +47,17 @@ Open [localhost:3000](http://localhost:3000). This phase runs entirely in the br
 
 ## Prototype boundaries
 
-Ask uses deterministic examples in English, Hindi and Hinglish. Consent, identity, and permissions demonstrate interaction design using local state. The microphone shows the typed fallback. Vault presents predefined fictional sources and simulated extraction. Local file selection checks basic filename and size constraints and discards bytes. Use fictional records only.
+Ask uses bounded, deterministic server retrieval in English, Hindi and Hinglish. The microphone shows the typed fallback. Vault uses predefined fictional sources and extraction fields. The file chooser validates basic filename and size constraints locally and discards bytes. Identity sessions, consent, record and original reads, reviewed events, discrepancies, relationship labels, and care transitions and history are API-backed. Earlier browser demo data is ignored.
+
+## Phase 2 API
+
+Browser requests use the same-origin `/api` prefix.
+
+| Area | Endpoints |
+|---|---|
+| Workspace | `GET /health`, `GET /session`, `POST /demo/session`, `GET /workspace`, `GET /family` |
+| Circle | `POST /relationships/{patient}`, `POST /patients/{patient}/consents`, `POST /patients/{patient}/access-requests` |
+| Vault and Memory | `GET /patients/{patient}/documents`, `POST /patients/{patient}/samples/{sample}`, `GET /documents/{id}`, `GET /documents/{id}/file`, `POST /documents/{id}/review`, `GET /patients/{patient}/timeline` |
+| Ask and Care | `POST /ask`, `GET /tasks`, `GET /tasks/{id}`, `POST /tasks`, `POST /tasks/{id}/transition` |
 
 The [implementation plan](docs/IMPLEMENTATION-PLAN.md), [status log](docs/STATUS.md), and [brand kit](brand/BRAND.md) describe the approved direction, verification, and shared tokens. See [AGENTS.md](AGENTS.md) for repository instructions.

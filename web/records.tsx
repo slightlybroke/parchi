@@ -3,8 +3,9 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, ArrowUpRight, FilePlus2, FolderOpen, Search, Upload } from "lucide-react";
-import { useState, type FormEvent } from "react";
-import { canManage, canRead, discrepancy, reviewedRecords, visibleDocuments } from "./demo";
+import { useEffect, useState, type FormEvent } from "react";
+import { originalApi } from "./api";
+import { canManage, canRead, discrepancy, reviewedRecords } from "./demo";
 import { dateLabel, family, kinds, medicationActions, samples, type Document, type Kind, type MedicationAction } from "./fixtures";
 import { Empty, Notice, PageTitle, RecordLink, Status } from "./ui";
 import { PatientPicker, useDemo } from "./workspace";
@@ -25,15 +26,14 @@ export function Vault() {
   const [adding, setAdding] = useState(false);
   const [fileName, setFileName] = useState("");
   const [error, setError] = useState("");
-  const allowed = canManage(state.actor, state.patient);
-  const records = visibleDocuments(state).filter((doc) => doc.patientId === state.patient &&
+  const allowed = canManage(state, state.patient);
+  const records = state.documents.filter((doc) => doc.patientId === state.patient &&
     (kind === "all" || doc.kind === kind) &&
     `${doc.title} ${doc.kind} ${doc.issuer} ${doc.date}`.toLowerCase().includes(search.trim().toLowerCase()))
     .sort((one, two) => order === "newest" ? two.date.localeCompare(one.date) : one.date.localeCompare(two.date));
 
-  function selectSample(sample: Document) {
-    dispatch({ type: "add", document: { ...sample, patientId: state.patient } });
-    router.push(`/vault/${sample.id}/review`);
+  async function selectSample(sample: { id: string }) {
+    if (await dispatch({ type: "add", sample: sample.id })) router.push(`/vault/${sample.id}/review`);
   }
   return <>
     <PageTitle title="Parchi Vault" description="Find the originals behind your family’s health history."
@@ -73,30 +73,42 @@ export function Vault() {
 }
 
 function DocumentPaper({ doc }: { doc: Document }) {
+  const [original, setOriginal] = useState<string>();
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    const controller = new AbortController();
+    originalApi(doc.id, controller.signal).then(setOriginal).catch(() => {
+      if (!controller.signal.aborted) setFailed(true);
+    });
+    return () => controller.abort();
+  }, [doc.id]);
   return <article className="document-paper" id="original">
     <header><span className="document-emblem"><FolderOpen size={22} /></span><div><strong>{doc.issuer}</strong><small>Fictional source · Page 1</small></div></header>
     <h2>{doc.kind}</h2>
     <dl><div><dt>Patient</dt><dd>{family[doc.patientId].fullName}</dd></div><div><dt>Record date</dt><dd>{dateLabel(doc.date)}</dd></div></dl>
-    <p>{doc.original}</p>
+    {failed ? <p role="alert">Original unavailable. Reload this page to try again.</p> :
+      original === undefined ? <p role="status">Opening original…</p> : <p>{original}</p>}
     <footer>Fictional demonstration record</footer>
   </article>;
 }
 
 function ReviewForm({ doc }: { doc: Document }) {
-  const { state, dispatch } = useDemo();
+  const { dispatch } = useDemo();
   const router = useRouter();
   const [confirmed, setConfirmed] = useState(false);
-  function submit(event: FormEvent<HTMLFormElement>) {
+  async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!confirmed) return;
     const data = new FormData(event.currentTarget);
-    dispatch({ type: "review", event: {
-      documentId: doc.id, page: 1, patientId: doc.patientId, date: String(data.get("date")),
+    const result = await dispatch({ type: "review", confirmed: true,
+      documentId: doc.id, date: String(data.get("date")),
       medicine: String(data.get("medicine")).trim(), condition: String(data.get("condition")).trim(),
-      action: data.get("action") as MedicationAction, reviewer: state.actor,
-    } });
-    dispatch({ type: "patient", patient: doc.patientId });
-    router.push("/memory");
+      action: data.get("action") as MedicationAction,
+    });
+    if (result) {
+      await dispatch({ type: "patient", patient: doc.patientId });
+      router.push("/memory");
+    }
   }
   return <form className="panel form-stack review-form" onSubmit={submit}>
     <div><h2>Proposed fields</h2><p>Simulated extraction from the fictional source.</p></div>
@@ -111,17 +123,17 @@ function ReviewForm({ doc }: { doc: Document }) {
 }
 export function DocumentScreen({ id, review }: { id: string; review: boolean }) {
   const { state } = useDemo();
-  const doc = visibleDocuments(state).find((item) => item.id === id);
+  const doc = state.documents.find((item) => item.id === id);
   const reviewed = state.events.findLast((event) => event.documentId === id);
   return <>
     <Link className="text-link back-link" href="/vault"><ArrowLeft size={16} /> Back to Vault</Link>
     {!doc ? <><PageTitle title="Document" description="Original record preview" /><Notice tone="denied" title="Record unavailable">This record may be missing or outside your current demo access.</Notice></> :
       <>
         <PageTitle title={review ? "Review document" : doc.title} description={`${family[doc.patientId].name} · ${doc.kind} · ${dateLabel(doc.date)}`}
-          action={!reviewed && !review && canManage(state.actor, doc.patientId) && <Link href={`/vault/${doc.id}/review`} className="button primary">Review record <ArrowUpRight size={16} /></Link>} />
+          action={!reviewed && !review && canManage(state, doc.patientId) && <Link href={`/vault/${doc.id}/review`} className="button primary">Review record <ArrowUpRight size={16} /></Link>} />
         <div className="document-layout">
           <DocumentPaper doc={doc} />
-          {review && canManage(state.actor, doc.patientId) && !reviewed ? <ReviewForm key={doc.id} doc={doc} /> :
+          {review && canManage(state, doc.patientId) && !reviewed ? <ReviewForm key={doc.id} doc={doc} /> :
             <section className="panel document-summary"><Status tone={reviewed ? "good" : "warning"}>{reviewed ? "Reviewed" : "Needs review"}</Status><h2>Record details</h2>
               {reviewed ? <><p>Reviewed by {family[reviewed.reviewer].name}. {reviewed.medicine && `${reviewed.medicine} · ${reviewed.action}`}</p><Link className="text-link" href="/memory">Open health timeline <ArrowUpRight size={16} /></Link></> :
                 <p>Review the original before these fields appear in the timeline.</p>}
@@ -135,7 +147,7 @@ export function Memory() {
   const { state } = useDemo();
   const [medicationOnly, setMedicationOnly] = useState(false);
   const records = reviewedRecords(state, state.patient);
-  const conflict = discrepancy(records);
+  const conflict = discrepancy(state, state.patient);
   const filtered = medicationOnly ? records.filter(({ doc }) => doc.kind === "Prescription") : records;
   return <>
     <PageTitle title="Parchi Memory" description="A dated history of reviewed records and medication changes." action={<PatientPicker />} />
