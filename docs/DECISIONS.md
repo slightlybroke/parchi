@@ -50,3 +50,13 @@ Record future decisions with date, alternatives, tradeoffs and approval status. 
 | Same-origin workspace projection with direct checked resource endpoints | Implemented | Preserves the existing frontend without duplicating domain mutation logic. Session cookies are opaque, HttpOnly and scoped to the synthetic demo. Actor switches rotate the session. |
 | Versioned seed and consent separated from relationships | Implemented | Initial caregiver consent is explicit per record kind. Relationship labels confer no access. Originals, record queries and source references use current scopes. |
 | Fixture-only intake and bounded Ask | Implemented for the foundation | Seed samples exercise review, timeline and discrepancy workflows. Real file ingestion and broader vertical workflow hardening remain follow-up milestones. |
+
+## Phase 3 Vault and Memory · 28 November 2026 IST
+
+| Decision | Status | Reason |
+|---|---|---|
+| Pin pypdf 6.21.2, Pillow 13.0.0 and python-multipart 0.0.34 | Implemented | Python 3.12 packages provide BSD-3-Clause PDF extraction, MIT-CMU image decoding, and Apache-2.0 multipart parsing respectively. The existing image can use wheels without compiler or OS additions. |
+| Bounded native PDF extraction and manual image/scan review | Implemented | Tesseract would add a binary, language packs, and an additional rendering path for scanned PDFs. OCR accuracy for handwriting and mixed-language prescriptions remains unvalidated. Manual review preserves originals without requiring OCR. |
+| SQLite v2 migration with separate ingestion, draft, revision, and source-confirmation tables | Implemented | Preserve the Phase 2 seed and existing volume. Originals are immutable and duplicate bytes are scoped by patient. Review appends a revision inside a transaction. Corrections link to the previous review and refresh the projection. |
+| Project medication history by effective date, then document date | Implemented | Upload order and medication omission do not assert changes. Explicit stops and exact-name replacements require quotes. Undated or ambiguous evidence stays visible, with separately recorded clinician-source attribution. |
+| Hide incoming unreviewed files from read-only delegates | Implemented | Owners and scoped reviewers can correct assignment and extraction first. Protected detail and file reads are reauthorized. Linked care task titles are redacted when the source is outside the actor's scope. |

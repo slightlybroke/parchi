@@ -45,19 +45,32 @@ export function Workspace({ children }: { children: ReactNode }) {
   const [saving, setSaving] = useState(false);
   const [retry, setRetry] = useState(0);
   const pending = useRef(false);
+  const reading = useRef<AbortController | null>(null);
   const state = snapshot && { ...snapshot, patient };
   const path = usePathname();
   useEffect(() => {
-    const controller = new AbortController();
-    openWorkspace(controller.signal).then((data) => {
-      if (!pending.current && !controller.signal.aborted) setSnapshot(data);
-    }).catch(() => {
-      if (!pending.current && !controller.signal.aborted) {
-        setSnapshot(undefined);
-        setError("The Parchi service is unavailable. Try again.");
-      }
-    });
-    return () => controller.abort();
+    function refresh() {
+      if (pending.current) return;
+      reading.current?.abort();
+      const controller = new AbortController();
+      reading.current = controller;
+      openWorkspace(controller.signal).then((data) => {
+        if (!controller.signal.aborted) setSnapshot(data);
+      }).catch(() => {
+        if (!controller.signal.aborted) {
+          setSnapshot(undefined);
+          setError("The Parchi service is unavailable. Try again.");
+        }
+      });
+    }
+    refresh();
+    window.addEventListener("focus", refresh);
+    const timer = window.setInterval(() => { if (document.visibilityState === "visible") refresh(); }, 15000);
+    return () => {
+      reading.current?.abort();
+      window.removeEventListener("focus", refresh);
+      window.clearInterval(timer);
+    };
   }, [path, retry]);
 
   async function dispatch(action: Action) {
@@ -66,6 +79,7 @@ export function Workspace({ children }: { children: ReactNode }) {
       return {};
     }
     if (!state || pending.current) return;
+    reading.current?.abort();
     pending.current = true;
     setSaving(true);
     setError("");

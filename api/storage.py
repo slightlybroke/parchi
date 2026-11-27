@@ -1,6 +1,7 @@
 import json
 import os
 import sqlite3
+from tempfile import NamedTemporaryFile
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -13,9 +14,8 @@ class Storage:
     def __init__(self, directory):
         self.root = Path(directory)
         self.originals = self.root / "originals"
-        self.catalog = json.loads(
-            (Path(__file__).resolve().parents[1] / "fixtures/demo.json").read_text(encoding="utf-8")
-        )
+        self.catalog_dir = Path(__file__).resolve().parents[1] / "fixtures"
+        self.catalog = json.loads((self.catalog_dir / "demo.json").read_text(encoding="utf-8"))
 
     @contextmanager
     def connection(self, write=False):
@@ -32,6 +32,27 @@ class Storage:
     def original_path(self, key):
         # Only canonical IDs already resolved by the database reach this method.
         return self.originals / f"{key}.txt"
+
+    def uploaded_path(self, key):
+        return self.originals / f"{key}.original"
+
+    def write_upload(self, key, data):
+        target = self.uploaded_path(key)
+        with NamedTemporaryFile(dir=self.originals, delete=False) as stage:
+            staged = Path(stage.name)
+            try:
+                stage.write(data)
+                stage.flush()
+                os.fsync(stage.fileno())
+            except BaseException:
+                stage.close()
+                staged.unlink(missing_ok=True)
+                raise
+        try:
+            os.replace(staged, target)
+        finally:
+            staged.unlink(missing_ok=True)
+        return target
 
     def insert_document(self, db, record):
         metadata = {key: value for key, value in record.items() if key != "original"}
@@ -50,11 +71,14 @@ class Storage:
         self.originals.mkdir(parents=True, exist_ok=True)
         with self.connection() as db:
             version = db.execute("PRAGMA user_version").fetchone()[0]
-            if version > 1:
+            if version > 2:
                 raise RuntimeError("Database schema is newer than this application")
             if version == 0:
                 schema = Path(__file__).with_name("schema.sql").read_text(encoding="utf-8")
                 db.executescript("BEGIN IMMEDIATE;\n" + schema + "\nCOMMIT;")
+            if version < 2:
+                migration = Path(__file__).with_name("migration_2.sql").read_text(encoding="utf-8")
+                db.executescript("BEGIN IMMEDIATE;\n" + migration + "\nCOMMIT;")
         with self.connection(write=True) as db:
             if db.execute("SELECT 1 FROM applied_seeds WHERE version = 1").fetchone():
                 return

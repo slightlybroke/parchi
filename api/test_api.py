@@ -37,7 +37,7 @@ class ApiTest(unittest.TestCase):
                 self.assertEqual(db.execute("SELECT COUNT(*) FROM documents").fetchone()[0], 5)
                 self.assertEqual(db.execute("PRAGMA foreign_keys").fetchone()[0], 1)
             self.assertEqual(anika.get("/documents/rx-27").status_code, 200)
-            self.assertTrue(Path(self.temp.name, "originals", "rx-27.txt").is_file())
+            self.assertTrue(Path(self.temp.name, "originals", "rx-27.original").is_file())
 
     def test_sessions_and_untrusted_actor(self):
         with TestClient(self.app) as anonymous:
@@ -87,7 +87,7 @@ class ApiTest(unittest.TestCase):
             self.assertEqual(anika.post(url, json={**form, "confirmed": False}).status_code, 422)
             self.assertEqual(anika.post(url, json={**form, "action": "Change"}).status_code, 422)
             self.assertEqual(anika.post(url, json=form).status_code, 200)
-            self.assertEqual(anika.post(url, json=form).status_code, 409)
+            self.assertEqual(anika.post(url, json=form).status_code, 200)
             result = anika.get("/patients/papa/timeline").json()
             self.assertEqual(result["discrepancies"][0]["earlier"]["doc"]["id"], "rx-24")
 

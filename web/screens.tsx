@@ -77,13 +77,18 @@ function AskResultView({ result }: { result: AskResult }) {
       <div className="row-list">{result.records.map(({ doc, event }) => <div key={doc.id}><p className="evidence-caption">{event.medicine} · {event.action}</p><RecordLink doc={doc} /></div>)}</div>
       <Link className="text-link" href="/memory">Open medication timeline <ArrowUpRight size={16} /></Link>
     </section>;
+    case "uncertain": return <section className="answer-stack">
+      <Notice tone="warning" title="Current treatment cannot be established">The reviewed sources leave the action or chronology uncertain.</Notice>
+      <div className="row-list">{result.records.map(({ doc }) => <RecordLink key={doc.id} doc={doc} />)}</div>
+    </section>;
     case "history": return <ol className="timeline">{result.records.map(({ doc, event }) =>
-      <li key={doc.id}><time dateTime={event.date}>{dateLabel(event.date)}</time><div><h2>{event.medicine || doc.title}</h2><p>{event.action}</p><Link href={`/vault/${doc.id}#original`} className="text-link">Open source <ArrowUpRight size={15} /></Link></div><Status tone={event.action === "Unclear" ? "warning" : "good"}>{event.action === "Unclear" ? "Unclear" : "Reviewed"}</Status></li>)}</ol>;
+      <li key={doc.id}><time dateTime={event.effectiveDate || event.date || undefined}>{dateLabel(event.effectiveDate || event.date)}</time><div><h2>{event.medicine || doc.title}</h2><p>{event.action}{event.target && event.action === "Replace" ? ` · Replaces ${event.target}` : ""}</p><Link href={`/vault/${doc.id}#original`} className="text-link">Open source <ArrowUpRight size={15} /></Link></div><Status tone={event.action === "Unclear" ? "warning" : "good"}>{event.action === "Unclear" ? "Unclear" : "Reviewed"}</Status></li>)}</ol>;
     default: {
       const { doc, event } = result.record;
       return <section className="panel answer-panel"><div className="answer-type"><FileText size={18} aria-hidden="true" />{result.type === "lab" ? "Lab observation" : result.type === "follow-up" ? "Documented follow-up" : "Reviewed prescription"}</div>
         <h2>{result.type === "lab" ? doc.observation ?? doc.title : result.type === "follow-up" ? doc.followUp : event.medicine || doc.title}</h2>
-        <p>{result.type === "prescription" && event.medicine ? `Documented action: ${event.action.toLowerCase()}. ` : ""}Reviewed record dated {dateLabel(event.date)}.</p>
+        <p>{result.type === "prescription" && event.medicine ? `Documented action: ${event.action.toLowerCase()}. ` : ""}{event.date ? `Source dated ${dateLabel(event.date)}.` : "The source date is unknown."}</p>
+        {result.type === "prescription" && <p>This is documented history. Current treatment is not established by record review.</p>}
         {event.action === "Unclear" && result.type === "prescription" && <Notice tone="warning" title="The source leaves the change unclear">Ask the prescribing clinician or pharmacist to confirm.</Notice>}
         <RecordLink doc={doc} />
       </section>;
@@ -118,7 +123,7 @@ function Ask() {
     <PageTitle title="Ask Parchi" description="Find information already documented in your family’s records." action={<PatientPicker />} />
     <section className="ask-console">
       <div className="ask-intro"><button type="button" className="mic-button" aria-label="Microphone options" aria-expanded={mic} onClick={() => setMic(!mic)}><Mic size={25} aria-hidden="true" /></button>
-        <div><h2>What would you like to find?</h2><p>Searching for {family[state.patient].name} · Simulated results</p></div>
+        <div><h2>What would you like to find?</h2><p>Searching fictional records for {family[state.patient].name}</p></div>
       </div>
       {mic && <Notice title="Microphone unavailable in this prototype">Type your question or try a sample. The demo does not record or transcribe audio.</Notice>}
       <form className="question-form" onSubmit={submit}><label className="sr-only" htmlFor="question">Your question</label>
@@ -139,7 +144,7 @@ function Ask() {
 export function Screen({ section, id, review }: { section: string; id?: string; review: boolean }) {
   const { state } = useDemo();
   const router = useRouter();
-  const contextKey = `${state.actor}:${state.patient}`;
+  const contextKey = `${state.actor}:${state.patient}:${state.capabilities[state.patient].read.join(",")}`;
   switch (section) {
     case "vault": return id ? <DocumentScreen key={`${contextKey}:${id}`} id={id} review={review} /> : <Vault key={state.actor} />;
     case "memory": return <Memory />;

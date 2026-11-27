@@ -37,6 +37,16 @@
 - Restarted both containers with `docker compose -p parchi-phase2-review restart`. Verified the reviewed event, private original and completed care handover before and after restart. The review instance retains the fictional test changes.
 - Remaining scope includes bounded PDF/image ingestion, richer review and correction behavior, and later workflow hardening. Next proposed milestone is Phase 3 Vault and Memory. Stop for review.
 
+## Phase 3 · 28 November 2026 IST
+
+- Vault accepts bounded multipart PDF, JPEG and PNG uploads with server-checked access, signature and format validation, per-patient hash deduplication, and private originals. The 27 and 28 November convenience samples go through the same intake. Existing Phase 2 originals and tasks survived the SQLite v2 migration.
+- PDF text and structured proposals remain separate from drafts and append-only reviews. Review records source dates and quotes, accepts manual entries, flags identity and date mismatches, and supports corrections. Images and scans use manual review. The Docker image includes pypdf, Pillow and python-multipart, with no OCR or external service required.
+- Memory and Ask project explicit dated events, preserve history across corrections, and show unresolved evidence and separately recorded clinician-source attribution. An authorized reviewer can draft a source-linked clarification task. The scope remains one medication event or observation per review.
+- `docker build -f api/Dockerfile --target test -t parchi-phase3-test .` and `docker run --rm parchi-phase3-test` passed all 13 tests on Python 3.12, including the five existing baseline scenarios. HTTPX still emits the existing test-only deprecation warning. `npm run lint`, `npm run build`, and `npm run typecheck` passed.
+- Chrome on the actual Docker app at port 3000 uploaded independent fictional PDFs from disk, inspected extraction, saved a draft, corrected and reviewed the data, verified timeline and scoped Ask/source reads, generated a discrepancy from the second upload, and verified denial after revocation. A separate fresh Compose project passed the original sample and linked care handover journey.
+- `docker compose -p parchi-phase3-review up --build -d --wait` reached healthy web and API containers without a `.env` or API keys. The same-volume recreation preserved the uploaded PDF byte-for-byte, its reviewed event and the discrepancy.
+- Stop for Phase 3 review. Phase 4 voice and Ask/Circle work has not started.
+
 ## Update template
 - Date / phase:
 - Completed:

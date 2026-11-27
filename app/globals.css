@@ -240,3 +240,8 @@ small { font-size: 12px; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; }
 }
+.original-preview { display: grid; gap: .5rem; min-width: 0; }
+.original-preview a { justify-self: start; }
+.original-preview img { max-width: 100%; max-height: 34rem; object-fit: contain; }
+.original-preview pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 22rem; overflow: auto; }
+.pdf-preview { width: 100%; height: 24rem; border: 1px solid var(--line); }

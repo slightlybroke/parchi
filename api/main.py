@@ -1,14 +1,20 @@
 import hashlib
+import json
 import secrets
 import time
 from contextlib import asynccontextmanager
+from datetime import datetime, timezone
 
 from fastapi import FastAPI, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
+from python_multipart.exceptions import MultipartParseError
+from starlette.concurrency import run_in_threadpool
+from starlette.datastructures import UploadFile
+from starlette.formparsers import MultiPartException, MultiPartParser
 
-from . import domain, models
-from .storage import configured_storage
+from . import domain, ingestion, models, temporal
+from .storage import configured_storage, encode
 
 COOKIE = "parchi_demo"
 MAX_AGE = 8 * 60 * 60
@@ -138,39 +144,131 @@ def create_app(storage=None):
         with storage.connection() as db:
             return domain.documents(db, actor_for(db, request), patient)
 
+    @app.post("/patients/{patient}/documents")
+    async def upload(patient: models.Identifier, kind: models.Kind, request: Request):
+        with storage.connection() as db:
+            ingestion.allowed(db, actor_for(db, request), patient, kind)
+        if not request.headers.get("content-type", "").lower().startswith("multipart/form-data"):
+            raise domain.Problem(415, "multipart_required", "Choose a file to upload.")
+        length = request.headers.get("content-length")
+        if length and length.isascii() and length.isdecimal() and int(length) > ingestion.MAX_REQUEST:
+            raise domain.Problem(413, "upload_too_large", "The file limit is 8 MiB.")
+        exceeded = False
+
+        async def bounded_body():
+            nonlocal exceeded
+            total = 0
+            async for chunk in request.stream():
+                total += len(chunk)
+                if total > ingestion.MAX_REQUEST:
+                    exceeded = True
+                    raise MultiPartException("Upload too large")
+                yield chunk
+
+        try:
+            form = await MultiPartParser(request.headers, bounded_body(), max_files=1, max_fields=0).parse()
+        except (MultiPartException, MultipartParseError):
+            if exceeded:
+                raise domain.Problem(413, "upload_too_large", "The file limit is 8 MiB.") from None
+            raise domain.Problem(422, "invalid_upload", "Send one PDF, JPEG or PNG file.") from None
+        try:
+            file = form.get("file")
+            if not isinstance(file, UploadFile):
+                raise domain.Problem(422, "file_required", "Choose a file to upload.")
+            data = await file.read(ingestion.MAX_BYTES + 1)
+        finally:
+            await form.close()
+        parsed = await run_in_threadpool(ingestion.analyze, data)
+        with storage.connection(write=True) as db:
+            return ingestion.store(db, storage, actor_for(db, request), patient, kind, data, parsed)
+
     @app.post("/patients/{patient}/samples/{sample}")
     def add_sample(patient: models.Identifier, sample: models.Identifier, request: Request):
-        with storage.connection(write=True) as db:
+        with storage.connection() as db:
             actor = actor_for(db, request)
             record = next((item for item in storage.catalog["samples"]
                            if item["id"] == sample and item["patientId"] == patient), None)
             if not record:
                 raise domain.missing()
-            if not domain.manages(db, actor, patient) or not domain.readable(db, actor, patient, record["kind"]):
-                raise domain.denied()
-            if not domain.documents(db, actor, doc_id=sample):
-                storage.insert_document(db, record)
-                domain.audit(db, actor, "document:add_sample", sample)
-        return {"id": sample}
+            ingestion.allowed(db, actor, patient, record["kind"])
+            if domain.documents(db, actor, doc_id=sample):
+                return {"id": sample, "duplicate": True}
+        data = (storage.catalog_dir / "documents" / f"{sample}.pdf").read_bytes()
+        parsed = ingestion.analyze(data)
+        with storage.connection(write=True) as db:
+            return ingestion.store(db, storage, actor_for(db, request), patient, record["kind"], data, parsed,
+                                   key=sample, title=record["title"])
 
     @app.get("/documents/{doc_id}")
     def document(doc_id: models.Identifier, request: Request):
         with storage.connection() as db:
-            return domain.document(db, actor_for(db, request), doc_id)
+            actor = actor_for(db, request)
+            doc = ingestion.present(db, actor, domain.document(db, actor, doc_id))
+            doc["reviewHistory"] = [
+                {"revision": row["id"], "supersedes": row["supersedes"], "reviewedAt": row["reviewed_at"],
+                 **json.loads(row["detail"])} for row in db.execute(
+                    "SELECT * FROM review_revisions WHERE document=? ORDER BY id DESC", (doc_id,)
+                )
+            ]
+            return doc
 
     @app.get("/documents/{doc_id}/file")
     def original(doc_id: models.Identifier, request: Request):
         with storage.connection() as db:
             record = domain.document(db, actor_for(db, request), doc_id)
-            path = storage.original_path(record["id"])
+            media_type = record.get("mediaType", "text/plain")
+            path = storage.uploaded_path(record["id"]) if record.get("mediaType") else storage.original_path(record["id"])
             if not path.is_file():
                 raise domain.missing()
-        return FileResponse(path, media_type="text/plain", filename="fictional-original.txt")
+        extension = {"application/pdf": "pdf", "image/png": "png", "image/jpeg": "jpg", "text/plain": "txt"}[media_type]
+        return FileResponse(path, media_type=media_type, filename=f"fictional-original.{extension}")
+
+    @app.post("/documents/{doc_id}/draft")
+    def draft_review(doc_id: models.Identifier, form: models.ReviewFields, request: Request):
+        with storage.connection(write=True) as db:
+            actor = actor_for(db, request)
+            domain.reviewable(db, actor, doc_id)
+            db.execute("""INSERT INTO review_drafts VALUES (?,?,?) ON CONFLICT(document) DO UPDATE
+                          SET editor=excluded.editor,detail=excluded.detail""",
+                       (doc_id, actor, encode(form.model_dump(mode="json"))))
+        return {"ok": True}
 
     @app.post("/documents/{doc_id}/review")
     def review(doc_id: models.Identifier, form: models.Review, request: Request):
         with storage.connection(write=True) as db:
-            domain.review(db, actor_for(db, request), doc_id, form)
+            actor = actor_for(db, request)
+            doc = domain.reviewable(db, actor, doc_id)
+            revision = domain.review(db, actor, doc, form, ingestion.present(db, actor, doc))
+        return {"ok": True, "revision": revision}
+
+    @app.post("/documents/{doc_id}/confirmation")
+    def confirmation(doc_id: models.Identifier, form: models.Confirmation, request: Request):
+        with storage.connection(write=True) as db:
+            actor = actor_for(db, request)
+            doc = domain.reviewable(db, actor, doc_id)
+            source = domain.document(db, actor, form.sourceId)
+            if source["patientId"] != doc["patientId"]:
+                raise domain.missing()
+            records = domain.records(db, actor, doc["patientId"])
+            dispute = next((item for item in domain.disagreements(db, records)
+                            if item["unclear"]["doc"]["id"] == doc_id), None)
+            evidence = next((item["event"] for item in records if item["doc"]["id"] == form.sourceId), None)
+            disputed = dispute["unclear"]["event"] if dispute else None
+            if (not disputed or not evidence or doc_id == form.sourceId or not disputed["revision"]
+                or not evidence["revision"] or evidence.get("uncertain") or not temporal.chronology(evidence)
+                or not evidence.get("sourceText") or not evidence.get("clinician")
+                or not temporal.supports_confirmation(disputed, dispute["earlier"]["event"], evidence)
+                or temporal.chronology(evidence) < temporal.chronology(disputed)
+                or temporal.name(form.attribution) not in {
+                    temporal.name(evidence["clinician"]), temporal.name(evidence.get("issuer", ""))
+                }):
+                raise domain.Problem(422, "confirmation_evidence_required",
+                                     "Choose a separate reviewed clinician source with an explicit, relevant action.")
+            if db.execute("""INSERT OR IGNORE INTO source_confirmations
+                             (disputed_revision,source_revision,actor,attribution,recorded_at) VALUES (?,?,?,?,?)""",
+                          (disputed["revision"], evidence["revision"], actor, form.attribution,
+                           datetime.now(timezone.utc).isoformat())).rowcount:
+                domain.audit(db, actor, "document:source_confirmation", doc_id)
         return {"ok": True}
 
     @app.get("/patients/{patient}/timeline")

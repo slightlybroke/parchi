@@ -1,15 +1,31 @@
 export type PersonId = "anika" | "papa" | "rohan" | "mummy";
 export type ActorId = Exclude<PersonId, "mummy">;
 export type Kind = "Prescription" | "Lab report" | "Visit note";
-export type MedicationAction = "Start" | "Continue" | "Change" | "Stop" | "Unclear";
+export type MedicationAction = "Start" | "Continue" | "Change" | "Stop" | "Replace" | "Reported" | "Unclear";
+export type ReviewFields = {
+  date: string | null; effectiveDate: string | null; medicine: string; condition: string;
+  patientName: string; issuer: string; clinician: string; strength: string; instructions: string;
+  followUp: string; observation: string; target: string; sourceText: string; page: number;
+  action: MedicationAction; uncertain: boolean; resolvedMismatch: boolean;
+};
 export type Document = {
   id: string; patientId: PersonId; kind: Kind; title: string; date: string;
   issuer: string; medicine?: string; condition?: string;
   action?: MedicationAction; uncertain?: boolean; observation?: string; followUp?: string;
+  mediaType?: string; uploadedAt?: string; ingestionStatus?: "extracted" | "manual";
 };
 export type ReviewedEvent = {
   documentId: string; page: number; patientId: PersonId; date: string;
   medicine: string; condition: string; action: MedicationAction; reviewer: ActorId;
+  effectiveDate?: string | null; reviewedAt?: string | null; revision: number; supersedes?: number | null;
+  strength?: string; instructions?: string; target?: string; sourceText?: string;
+  uncertain?: boolean;
+  fieldOrigins?: Record<string, "extracted-reviewed" | "manual-reviewed">;
+};
+export type DocumentDetail = Document & {
+  pageCount?: number; rawPages?: string[]; patientMismatch?: boolean; categoryMismatch?: boolean;
+  proposal?: Partial<ReviewFields> & { dateConflict?: boolean };
+  draft?: ReviewFields | null; reviewHistory: (ReviewedEvent & ReviewFields)[];
 };
 export type Grant = {
   patientId: PersonId; recipient: ActorId; kind: Kind; operation: "read"; revoked?: boolean;
@@ -30,7 +46,7 @@ export const family = {
 export const patients: PersonId[] = ["papa", "mummy", "anika", "rohan"];
 export const actors: ActorId[] = ["anika", "papa", "rohan"];
 export const kinds: Kind[] = ["Prescription", "Lab report", "Visit note"];
-export const medicationActions: MedicationAction[] = ["Start", "Continue", "Change", "Stop", "Unclear"];
+export const medicationActions: MedicationAction[] = ["Unclear", "Start", "Continue", "Change", "Stop", "Replace", "Reported"];
 export const samples = [{ id: "rx-27", date: "2026-11-27" }, { id: "rx-28", date: "2026-11-28" }];
 export const prompts = [
   { label: "Papa’s latest prescription", query: "Find Papa’s latest prescription", lang: "en" },

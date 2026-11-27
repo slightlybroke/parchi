@@ -18,3 +18,5 @@
 !api/requirements*.txt
 !fixtures/
 !fixtures/demo.json
+!fixtures/documents/
+!fixtures/documents/*.pdf

@@ -40,16 +40,20 @@ docker run --rm parchi-api-test
 
 ## Review the golden journey
 
-1. As **Anika**, open **Vault → Add record → Use 27 Nov sample**. Compare the source and fields, check the confirmation and confirm the review. Open the new entry in **Memory**.
+1. As **Anika**, open **Vault → Add record**. Upload [demo-upload.pdf](fixtures/documents/demo-upload.pdf) from disk, or select **Use 27 Nov sample** for the existing demo. Compare the original and extracted fields, save a draft if needed, then confirm the review. Open the entry in **Memory**.
 2. Switch to **Papa**, open **Circle**, and grant **Rohan** read access to **Prescription**. Switch to **Rohan**, open **Ask**, and submit “Papa ki BP ki dawai.” Open the source from the result. Try this before granting access or after revoking it to see the restricted state.
-3. As **Anika**, add and review the **28 Nov sample** and leave its action unclear. **Memory** and the same **Ask** query now show an unresolved discrepancy with both sources.
+3. As **Anika**, upload [demo-ambiguous.pdf](fixtures/documents/demo-ambiguous.pdf) if you uploaded from disk in step 1. For the sample path use the **28 Nov sample**. Leave the action unclear and confirm the transcription. **Memory** and **Ask** show the unresolved evidence. A clarification task can be drafted from Memory.
 4. As **Anika**, open **Care → New task**, choose **Rohan**, save the draft and assign it. Switch to **Rohan**, accept the responsibility and mark it complete. Reload to see the saved history.
 
 ## Prototype boundaries
 
-Ask uses bounded, deterministic server retrieval in English, Hindi and Hinglish. The microphone shows the typed fallback. Vault uses predefined fictional sources and extraction fields. The file chooser validates basic filename and size constraints locally and discards bytes. Identity sessions, consent, record and original reads, reviewed events, discrepancies, relationship labels, and care transitions and history are API-backed. Earlier browser demo data is ignored.
+Ask uses bounded, deterministic server retrieval in English, Hindi and Hinglish. The microphone shows the typed fallback.
 
-## Phase 2 API
+Vault accepts one PDF, JPEG or PNG at a time. Limits are 8 MiB, 20 PDF pages, and 12 million image pixels. Supply only fictional documents. Native PDF text extraction recognizes a small vocabulary of labeled fields and simple explicit instructions. PDF scans, JPEGs and PNGs without extractable text open for manual review with their originals intact. Tesseract and scanned-PDF rasterization are outside this checkpoint. Each review records one medication event or observation, with manual entry for fields the extractor cannot propose. Corrections append a revision, and extracts and drafts are excluded from Memory and Ask.
+
+The API compares dated source actions, keeps missing dates unknown, and distinguishes source transcription from clinical confirmation. A discrepancy can be linked to a separate reviewed clinician source that explicitly documents the action. The synthetic demo does not authenticate clinicians or establish current treatment.
+
+## API
 
 Browser requests use the same-origin `/api` prefix.
 
@@ -57,7 +61,7 @@ Browser requests use the same-origin `/api` prefix.
 |---|---|
 | Workspace | `GET /health`, `GET /session`, `POST /demo/session`, `GET /workspace`, `GET /family` |
 | Circle | `POST /relationships/{patient}`, `POST /patients/{patient}/consents`, `POST /patients/{patient}/access-requests` |
-| Vault and Memory | `GET /patients/{patient}/documents`, `POST /patients/{patient}/samples/{sample}`, `GET /documents/{id}`, `GET /documents/{id}/file`, `POST /documents/{id}/review`, `GET /patients/{patient}/timeline` |
+| Vault and Memory | `GET /patients/{patient}/documents`, `POST /patients/{patient}/documents?kind=Prescription` (multipart field `file`), `POST /patients/{patient}/samples/{sample}`, `GET /documents/{id}`, `GET /documents/{id}/file`, `POST /documents/{id}/draft`, `POST /documents/{id}/review`, `POST /documents/{id}/confirmation`, `GET /patients/{patient}/timeline` |
 | Ask and Care | `POST /ask`, `GET /tasks`, `GET /tasks/{id}`, `POST /tasks`, `POST /tasks/{id}/transition` |
 
 The [implementation plan](docs/IMPLEMENTATION-PLAN.md), [status log](docs/STATUS.md), and [brand kit](brand/BRAND.md) describe the approved direction, verification, and shared tokens. See [AGENTS.md](AGENTS.md) for repository instructions.

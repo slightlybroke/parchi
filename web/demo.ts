@@ -1,7 +1,8 @@
-import { type ActorId, type CareTask, type Document, type Grant, type Kind, type PersonId, type ReviewedEvent, type TaskStatus, family } from "./fixtures";
+import { type ActorId, type CareTask, type Document, type Grant, type Kind, type PersonId, type ReviewedEvent, type ReviewFields, type TaskStatus, family } from "./fixtures";
 
 type RecordWithEvidence = { doc: Document; event: ReviewedEvent };
-type Discrepancy = { unclear: RecordWithEvidence; earlier: RecordWithEvidence };
+type Discrepancy = { unclear: RecordWithEvidence; earlier: RecordWithEvidence;
+  confirmation?: { source: RecordWithEvidence; attribution: string; recordedAt: string } };
 
 export type Snapshot = {
   actor: ActorId;
@@ -22,7 +23,10 @@ export type Action =
   | { type: "patient"; patient: PersonId }
   | { type: "relationship"; person: PersonId; label: string }
   | { type: "add"; sample: string }
-  | { type: "review"; documentId: string; date: string; medicine: string; condition: string; action: ReviewedEvent["action"]; confirmed: true }
+  | { type: "upload"; file: File; kind: Kind }
+  | { type: "review"; documentId: string; fields: ReviewFields; corrects?: number }
+  | { type: "review-draft"; documentId: string; fields: ReviewFields }
+  | { type: "confirmation"; documentId: string; sourceId: string; attribution: string }
   | { type: "consent"; recipient: ActorId; kind: Kind; revoke?: boolean }
   | { type: "request"; kind: Kind }
   | { type: "draft"; title: string; assignee: ActorId; due: string; sourceId?: string }
@@ -41,10 +45,10 @@ export function reviewedRecords(state: Demo, patient: PersonId) {
   });
 }
 export function discrepancy(state: Demo, patient: PersonId) {
-  return state.discrepancies.find(({ unclear }) => unclear.event.patientId === patient);
+  return state.discrepancies.find(({ unclear, confirmation }) => unclear.event.patientId === patient && !confirmation);
 }
 
 export type AskResult =
   | { type: "prescription" | "lab" | "follow-up"; record: RecordWithEvidence }
-  | { type: "history" | "conflict"; records: RecordWithEvidence[] }
+  | { type: "history" | "conflict" | "uncertain"; records: RecordWithEvidence[] }
   | { type: "task" | "restricted" | "unsupported" | "empty" | "clarify" };

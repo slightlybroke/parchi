@@ -1,7 +1,7 @@
-from datetime import date
+from datetime import date as Date
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, StringConstraints
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 Kind = Literal["Prescription", "Lab report", "Visit note"]
 Identifier = Annotated[str, StringConstraints(pattern=r"^[a-zA-Z0-9-]{1,64}$")]
@@ -30,11 +30,37 @@ class AccessRequest(Input):
     kind: Kind
 
 
-class Review(Input):
-    date: date
-    medicine: ShortText
-    condition: ShortText
-    action: Literal["Start", "Continue", "Change", "Stop", "Unclear"]
+FieldText = Annotated[str, StringConstraints(strip_whitespace=True, max_length=500)]
+
+
+class ReviewFields(Input):
+    date: Date | None = None
+    effectiveDate: Date | None = None
+    medicine: FieldText = ""
+    condition: FieldText = ""
+    patientName: FieldText = ""
+    issuer: FieldText = ""
+    clinician: FieldText = ""
+    strength: FieldText = ""
+    instructions: FieldText = ""
+    followUp: FieldText = ""
+    observation: FieldText = ""
+    target: FieldText = ""
+    sourceText: FieldText = ""
+    page: int = Field(default=1, ge=1, le=20)
+    action: Literal["Start", "Continue", "Change", "Stop", "Replace", "Reported", "Unclear"] = "Unclear"
+    uncertain: bool = False
+    resolvedMismatch: bool = False
+
+
+class Review(ReviewFields):
+    confirmed: Literal[True]
+    corrects: int | None = Field(default=None, ge=0)
+
+
+class Confirmation(Input):
+    sourceId: Identifier
+    attribution: ShortText
     confirmed: Literal[True]
 
 
@@ -42,7 +68,7 @@ class Draft(Input):
     patientId: Identifier
     assignee: Identifier
     title: ShortText
-    due: date | None = None
+    due: Date | None = None
     sourceId: Identifier | None = None
 
 

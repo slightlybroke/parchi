@@ -1,5 +1,5 @@
 import type { Action, AskResult, Demo, Snapshot } from "./demo";
-import type { PersonId } from "./fixtures";
+import type { DocumentDetail, PersonId } from "./fixtures";
 
 export class ApiError extends Error {
   constructor(public status: number, message: string) {
@@ -7,20 +7,20 @@ export class ApiError extends Error {
   }
 }
 
-async function request<T>(path: string, body?: object, signal?: AbortSignal, readText = false): Promise<T> {
+async function request<T>(path: string, body?: object, signal?: AbortSignal, blob = false): Promise<T> {
   const response = await fetch(`/api${path}`, {
     cache: "no-store", signal,
     ...(body && {
       method: "POST",
-      headers: { "Content-Type": "application/json", "X-Parchi-Demo": "workspace" },
-      body: JSON.stringify(body),
+      headers: { ...(body instanceof FormData ? {} : { "Content-Type": "application/json" }), "X-Parchi-Demo": "workspace" },
+      body: body instanceof FormData ? body : JSON.stringify(body),
     }),
   });
   if (!response.ok) {
     const payload = await response.json().catch(() => null);
     throw new ApiError(response.status, payload?.error?.message ?? "The Parchi service is unavailable. Try again.");
   }
-  return readText ? response.text() as Promise<T> : response.json();
+  return blob ? response.blob() as Promise<T> : response.json();
 }
 
 export async function openWorkspace(signal?: AbortSignal) {
@@ -36,7 +36,10 @@ export const askApi = (patientId: PersonId, question: string) =>
   request<AskResult>("/ask", { patientId, question });
 
 export const originalApi = (id: string, signal: AbortSignal) =>
-  request<string>(`/documents/${encodeURIComponent(id)}/file`, undefined, signal, true);
+  request<Blob>(`/documents/${encodeURIComponent(id)}/file`, undefined, signal, true);
+
+export const documentApi = (id: string, signal: AbortSignal) =>
+  request<DocumentDetail>(`/documents/${encodeURIComponent(id)}`, undefined, signal);
 
 export async function updateWorkspace(state: Demo, action: Exclude<Action, { type: "patient" }>) {
   const patient = `/patients/${state.patient}`;
@@ -48,13 +51,25 @@ export async function updateWorkspace(state: Demo, action: Exclude<Action, { typ
       await request(`/relationships/${action.person}`, { label: action.label });
       break;
     case "add":
-      await request(`${patient}/samples/${action.sample}`, {});
+      ({ id } = await request<{ id: string }>(`${patient}/samples/${action.sample}`, {}));
       break;
-    case "review": {
-      const { documentId, date, medicine, condition, action: medicationAction, confirmed } = action;
-      await request(`/documents/${documentId}/review`, { date, medicine, condition, action: medicationAction, confirmed });
+    case "upload": {
+      const form = new FormData();
+      form.set("file", action.file);
+      ({ id } = await request<{ id: string }>(`${patient}/documents?kind=${encodeURIComponent(action.kind)}`, form));
       break;
     }
+    case "review":
+      await request(`/documents/${action.documentId}/review`, { ...action.fields, confirmed: true, corrects: action.corrects });
+      break;
+    case "review-draft":
+      await request(`/documents/${action.documentId}/draft`, action.fields);
+      break;
+    case "confirmation":
+      await request(`/documents/${action.documentId}/confirmation`, {
+        sourceId: action.sourceId, attribution: action.attribution, confirmed: true,
+      });
+      break;
     case "consent":
       await request(`${patient}/consents`, { recipient: action.recipient, kind: action.kind, revoke: action.revoke ?? false });
       break;

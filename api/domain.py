@@ -3,6 +3,7 @@ import re
 from datetime import datetime, timezone
 from uuid import uuid4
 
+from . import temporal
 from .storage import encode
 
 KINDS = ("Prescription", "Lab report", "Visit note")
@@ -48,10 +49,25 @@ def manages(db, actor, patient):
 
 
 def documents(db, actor, patient=None, doc_id=None):
-    rows = db.execute(f"""SELECT d.metadata FROM documents d
+    rows = db.execute(f"""SELECT d.metadata,r.detail AS reviewed,i.uploaded_at,i.status FROM documents d
+        LEFT JOIN ingestion i ON i.document=d.id
+        LEFT JOIN review_revisions r ON r.id=(SELECT MAX(id) FROM review_revisions WHERE document=d.id)
         WHERE {SCOPE} AND (:patient IS NULL OR d.patient = :patient)
+        AND (i.document IS NULL OR r.id IS NOT NULL OR d.patient=:actor OR EXISTS (
+            SELECT 1 FROM relationships WHERE actor=:actor AND patient=d.patient AND can_review=1))
         AND (:id IS NULL OR d.id = :id)""", {"actor": actor, "patient": patient, "id": doc_id})
-    return [json.loads(row["metadata"]) for row in rows]
+    return [project_document(row) for row in rows]
+
+
+def project_document(row):
+    doc = json.loads(row["metadata"])
+    if row["uploaded_at"]:
+        doc.update(uploadedAt=row["uploaded_at"], ingestionStatus=row["status"])
+    if row["reviewed"]:
+        reviewed = json.loads(row["reviewed"])
+        for field in ("date", "issuer", "followUp", "observation"):
+            doc[field] = reviewed.get(field) or ""
+    return doc
 
 
 def document(db, actor, doc_id):
@@ -62,47 +78,87 @@ def document(db, actor, doc_id):
 
 
 def records(db, actor, patient=None):
-    rows = db.execute(f"""SELECT d.metadata,e.detail FROM documents d
-        JOIN events e ON e.document=d.id WHERE {SCOPE}
+    rows = db.execute(f"""SELECT d.metadata,i.uploaded_at,i.status,r.detail AS reviewed,
+        COALESCE(r.detail,e.detail) AS detail, r.id AS revision, r.supersedes AS supersedes,
+        r.reviewed_at AS reviewed_at FROM documents d
+        LEFT JOIN ingestion i ON i.document=d.id
+        LEFT JOIN events e ON e.document=d.id
+        LEFT JOIN review_revisions r ON r.id=(SELECT MAX(id) FROM review_revisions WHERE document=d.id)
+        WHERE {SCOPE} AND (e.document IS NOT NULL OR r.id IS NOT NULL)
         AND (:patient IS NULL OR d.patient = :patient)
-        ORDER BY e.effective_date DESC, d.id DESC""", {"actor": actor, "patient": patient})
-    return [{"doc": json.loads(row["metadata"]), "event": json.loads(row["detail"])} for row in rows]
+        """, {"actor": actor, "patient": patient})
+    entries = [{"doc": project_document(row), "event": {
+        **json.loads(row["detail"]), "revision": row["revision"] or 0,
+        "supersedes": row["supersedes"], "reviewedAt": row["reviewed_at"],
+        "reviewStatus": "reviewed", "clinicalConfirmation": "not-established",
+    }} for row in rows]
+    return sorted(entries, key=lambda item: temporal.chronology(item["event"]), reverse=True)
 
 
 def disagreements(db, scoped_records):
-    by_id = {entry["doc"]["id"]: entry for entry in scoped_records}
-    return [{"unclear": by_id[row["unclear"]], "earlier": by_id[row["earlier"]]}
-            for row in db.execute("SELECT unclear,earlier FROM discrepancies")
-            if row["unclear"] in by_id and row["earlier"] in by_id]
+    ids = {entry["event"]["revision"] for entry in scoped_records}
+    return temporal.conflicts(scoped_records, (
+        row for row in db.execute("SELECT * FROM source_confirmations ORDER BY id")
+        if row["disputed_revision"] in ids and row["source_revision"] in ids
+    ))
 
 
-def review(db, actor, doc_id, form):
+def reviewable(db, actor, doc_id):
     doc = document(db, actor, doc_id)
-    patient = doc["patientId"]
-    if not manages(db, actor, patient) or doc["kind"] != "Prescription":
+    if not manages(db, actor, doc["patientId"]):
         raise denied()
-    if db.execute("SELECT 1 FROM events WHERE document=?", (doc_id,)).fetchone():
+    return doc
+
+
+def review(db, actor, doc, form, detail):
+    doc_id = doc["id"]
+    event = {**form.model_dump(mode="json", exclude={"confirmed", "corrects"}),
+             "documentId": doc_id, "patientId": doc["patientId"], "reviewer": actor}
+    event["date"] = event["date"] or ""
+    if form.page > detail.get("pageCount", 1):
+        raise Problem(422, "invalid_evidence_page", "Choose a page from the original.")
+    proposal = detail.get("proposal", {})
+    if detail.get("differentKnownPatient"):
+        raise Problem(422, "different_patient", "The source names another demo patient. Upload the file under the correct profile.")
+    event["fieldOrigins"] = {
+        field: "extracted-reviewed" if proposal.get(field) == event[field] else "manual-reviewed"
+        for field in ("date", "effectiveDate", "medicine", "condition", "patientName", "issuer", "clinician",
+                      "strength", "instructions", "followUp", "observation", "target", "sourceText")
+        if event[field]
+    }
+    if (detail.get("patientMismatch") or detail.get("categoryMismatch") or proposal.get("dateConflict")) and not form.resolvedMismatch:
+        raise Problem(422, "source_mismatch", "Check the flagged patient, category or date before confirming.")
+    if event["action"] == "Replace" and (not event["target"] or temporal.name(event["target"]) == temporal.name(event["medicine"])):
+        raise Problem(422, "replacement_target_required", "Enter the distinct medication explicitly replaced in the source.")
+    if event["action"] != "Unclear" and not event["medicine"]:
+        raise Problem(422, "medicine_required", "Enter the documented medication or leave its action unknown.")
+    if (doc.get("uncertain") or proposal.get("actionDeclaredUnclear")) and event["action"] != "Unclear":
+        raise Problem(422, "unclear_source", "This source explicitly leaves the action unclear. Record separate confirmation if available.")
+    if event["action"] in ("Start", "Stop", "Replace", "Change"):
+        terms = {"Start": r"\b(start|initiat\w*)\b", "Stop": r"\b(stop|discontinu\w*)\b",
+                 "Replace": r"\breplac\w*\b", "Change": r"\b(chang\w*|revis\w*)\b"}
+        evidence = event["sourceText"]
+        page_text = detail.get("rawPages", [])
+        if (not re.search(terms[event["action"]], evidence, re.I)
+            or re.search(r"\b(not|never|unclear|unknown|possibly|maybe|consider|if)\b|\?", evidence, re.I)
+            or temporal.name(event["medicine"]) not in temporal.name(evidence)
+            or (event["action"] == "Replace" and temporal.name(event["target"]) not in temporal.name(evidence))
+            or (page_text and page_text[form.page - 1].strip()
+                and temporal.name(evidence) not in temporal.name(page_text[form.page - 1]))):
+            raise Problem(422, "explicit_evidence_required", "Quote the source line showing the medicine and explicit action.")
+    last = db.execute("SELECT id,detail FROM review_revisions WHERE document=? ORDER BY id DESC LIMIT 1", (doc_id,)).fetchone()
+    legacy = db.execute("SELECT 1 FROM events WHERE document=?", (doc_id,)).fetchone()
+    if last and json.loads(last["detail"]) == event:
+        return last["id"]
+    current = last["id"] if last else 0 if legacy else None
+    if current != form.corrects:
         raise conflict()
-    event = {"documentId": doc_id, "page": 1, "patientId": patient, "reviewer": actor,
-             **form.model_dump(mode="json", exclude={"confirmed"})}
-    if doc.get("uncertain") and event["action"] != "Unclear":
-        raise Problem(422, "unclear_source", "This fictional source leaves the action unclear.")
-    db.execute("INSERT INTO events VALUES (?,?,?,?)", (doc_id, actor, event["date"], encode(event)))
-    timeline = records(db, actor, patient)
-    for entry in timeline:
-        unclear = entry["event"]
-        if entry["doc"]["kind"] != "Prescription" or unclear["action"] != "Unclear":
-            continue
-        earlier = next((item["event"] for item in timeline
-                        if item["doc"]["kind"] == "Prescription"
-                        and item["event"]["date"] <= unclear["date"]
-                        and item["event"]["condition"].casefold() == unclear["condition"].casefold()
-                        and item["event"]["medicine"] != unclear["medicine"]
-                        and item["event"]["action"] not in ("Unclear", "Stop")), None)
-        if earlier:
-            db.execute("INSERT OR IGNORE INTO discrepancies VALUES (?,?)",
-                       (unclear["documentId"], earlier["documentId"]))
+    revision = db.execute("""INSERT INTO review_revisions(document,reviewer,supersedes,effective_date,reviewed_at,detail)
+                           VALUES (?,?,?,?,?,?)""", (doc_id, actor, last["id"] if last else None, temporal.chronology(event),
+                            datetime.now(timezone.utc).isoformat(), encode(event))).lastrowid
+    db.execute("DELETE FROM review_drafts WHERE document=?", (doc_id,))
     audit(db, actor, "document:review", doc_id)
+    return revision
 
 
 def task_views(db, actor, task_id=None):
@@ -112,8 +168,11 @@ def task_views(db, actor, task_id=None):
     for row in rows:
         task = {key: row[key] for key in ("id", "creator", "assignee", "title", "due", "status")}
         task["patientId"] = row["patient"]
-        if row["source"] and documents(db, actor, doc_id=row["source"]):
-            task["sourceId"] = row["source"]
+        if row["source"]:
+            if documents(db, actor, doc_id=row["source"]):
+                task["sourceId"] = row["source"]
+            else:
+                task["title"] = "Care responsibility · source access restricted"
         task["history"] = [
             {"actor": entry["actor"], "action": entry["action"].split(":", 1)[1], "at": entry["at"]}
             for entry in db.execute("SELECT * FROM audit WHERE object_id=? AND action LIKE 'task:%' ORDER BY id",
@@ -200,7 +259,7 @@ def answer(db, actor, patient, question):
         return {"type": "restricted"}
     scoped = [item for item in records(db, actor, patient) if item["doc"]["kind"] == kind
               and (not bp or item["event"]["condition"].casefold() == "bp")]
-    conflicts = disagreements(db, scoped) if not lab and not follow_up else []
+    conflicts = [item for item in disagreements(db, scoped) if not item.get("confirmation")] if not lab else []
     if conflicts:
         return {"type": "conflict", "records": [conflicts[0]["unclear"], conflicts[0]["earlier"]]}
     if follow_up:
@@ -209,4 +268,19 @@ def answer(db, actor, patient, question):
         return {"type": "empty"}
     if history:
         return {"type": "history", "records": scoped}
+    if not lab and not follow_up:
+        medication_query = bool(bp or re.search(r"medicine|medication|दवा|dawai|dawa", query))
+        date_key = temporal.chronology if medication_query else lambda event: event.get("date") or ""
+        if any(not date_key(item["event"]) for item in scoped):
+            return {"type": "uncertain", "records": scoped[:5]}
+        if medication_query:
+            active = temporal.documented_medications(scoped)
+            if len(active) > 1:
+                return {"type": "history", "records": active}
+            if active:
+                scoped = active
+            elif scoped[0]["event"]["action"] in ("Unclear", "Reported"):
+                return {"type": "uncertain", "records": scoped[:5]}
+        else:
+            scoped.sort(key=lambda item: item["event"].get("date") or "", reverse=True)
     return {"type": "lab" if lab else "follow-up" if follow_up else "prescription", "record": scoped[0]}

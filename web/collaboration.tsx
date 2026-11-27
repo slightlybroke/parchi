@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { ArrowLeft, ChevronRight, ClipboardList, Plus, ShieldCheck } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { canManage, canRead } from "./demo";
@@ -89,6 +89,7 @@ export function Care({ id, fromAsk }: { id?: string; fromAsk?: boolean }) {
   const [showForm, setShowForm] = useState(fromAsk ?? false);
   const [filter, setFilter] = useState<"all" | "open" | "history">("all");
   const router = useRouter();
+  const requestedSource = useSearchParams().get("source");
   const tasks = state.tasks;
   const task = tasks.find((item) => item.id === id);
   const managed = canManage(state, state.patient);
@@ -137,10 +138,10 @@ export function Care({ id, fromAsk }: { id?: string; fromAsk?: boolean }) {
     {managed && showForm && <form className="panel form-stack draft-form" onSubmit={draft}>
       <h2>Draft a responsibility for {family[state.patient].name}</h2>
       <p>The recipient can see and accept the task after you assign it. Record access is managed in Circle.</p>
-      <label>Task name<input name="title" defaultValue={fromAsk ? `Coordinate ${family[state.patient].name}’s follow-up` : ""} required maxLength={100} placeholder="e.g. Book a follow-up visit" /></label>
+      <label>Task name<input name="title" defaultValue={requestedSource ? "Request clarification from the clinician" : fromAsk ? `Coordinate ${family[state.patient].name}’s follow-up` : ""} required maxLength={100} placeholder="e.g. Book a follow-up visit" /></label>
       <div className="form-columns"><label>Assign to<select name="assignee" defaultValue="rohan">{actors.map((actor) => <option value={actor} key={actor}>{family[actor].name}</option>)}</select></label>
         <label>Due date (optional)<input type="date" name="due" /></label></div>
-      <label>Source record (optional)<select name="source"><option value="">No source</option>{records.map((doc) => <option key={doc.id} value={doc.id}>{doc.title}</option>)}</select></label>
+      <label>Source record (optional)<select name="source" defaultValue={records.some((doc) => doc.id === requestedSource) ? requestedSource ?? "" : ""}><option value="">No source</option>{records.map((doc) => <option key={doc.id} value={doc.id}>{doc.title}</option>)}</select></label>
       <button type="submit" className="button primary">Save draft</button>
     </form>}
     <div className="filter-row"><PatientPicker />{(["all", "open", "history"] as const).map((item) =>
