@@ -67,7 +67,13 @@ small { font-size: 12px; }
 .home-heading h1 em { color: var(--forest); font-weight: 400; }
 .page-heading h1 { font-size: clamp(36px, 4vw, 52px); }
 .home-heading p, .page-heading p { margin-top: 9px; color: var(--muted); }
-.edition-date { display: inline-flex; align-items: center; gap: 7px; color: var(--muted); font-size: 12px; white-space: nowrap; }
+.demo-guide { margin-bottom: 20px; padding-inline: 14px; border: 1px solid var(--line); border-radius: var(--parchi-radius-control); background: var(--white); color: var(--muted); }
+.demo-guide summary { padding-block: 10px; min-height: 44px; color: var(--forest); font-weight: 650; cursor: pointer; }
+.demo-guide summary span { margin-inline-start: 8px; color: var(--muted); font-size: 13px; font-weight: 400; }
+.demo-guide p, .demo-guide ol { margin-bottom: 12px; }
+.demo-guide ol { list-style: decimal; padding-inline-start: 22px; }
+.demo-guide a { color: var(--forest); text-decoration: underline; }
+.main h1, .main h2, .main h3, .main p, .main dd, .main .text-link { overflow-wrap: anywhere; }
 .home-grid, .home-bottom, .module-columns, .document-layout { display: grid; gap: 22px; align-items: start; }
 .home-bottom { margin-top: 29px; }
 .home-alert { margin-top: 18px; }
@@ -193,7 +199,6 @@ small { font-size: 12px; }
 
 @media (max-width: 440px) {
   .home-heading h1 { max-width: 18ch; }
-  .edition-date { display: none; }
   .home-heading { margin-bottom: 21px; }
   .voice-content p { max-width: 24ch; }
 }
@@ -244,6 +249,8 @@ small { font-size: 12px; }
 .original-preview a { justify-self: start; }
 .original-preview img { max-width: 100%; max-height: 34rem; object-fit: contain; }
 .original-preview pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 22rem; overflow: auto; }
+.original-preview button { justify-self: start; }
+.pdf-page-picker select { padding-inline: 6px; min-height: 44px; }
 .pdf-preview { width: 100%; height: 24rem; border: 1px solid var(--line); }
 .voice-settings { margin-top: 1rem; gap: .75rem; }
 .voice-settings label:first-child { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; }

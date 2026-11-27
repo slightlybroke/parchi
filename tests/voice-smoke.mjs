@@ -106,6 +106,7 @@ async function verifyMocks() {
   assert.equal(await page.evaluate(() => window.parchiVoiceTest.starts), 0);
   for (const [code, message] of [
     ["not-allowed", /Microphone permission was denied/],
+    ["audio-capture", /No microphone is available/],
     ["no-speech", /No speech was detected/],
     ["network", /speech service could not connect/],
   ]) {

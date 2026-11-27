@@ -69,7 +69,7 @@ function SummaryPage({ patient }: { patient: PersonId }) {
       <p>This summary may be incomplete and is not clinician-certified. Printed or downloaded copies cannot be remotely revoked.</p>
       {summary.conditions.length > 0 && <section><h3>Documented conditions</h3><ul>{summary.conditions.map((condition) => <li key={condition}>{condition}</li>)}</ul></section>}
       <section className="form-stack"><h3>Reviewed records and medication history</h3>
-        {summary.records.length ? <ol className="row-list">{summary.records.map((record) => <li key={record.source.id}>
+        {summary.records.length ? <ol className="row-list visit-records">{summary.records.map((record) => <li key={record.source.id}>
           <strong>{dateLabel(record.source.date)} · {record.source.kind}</strong>
           {record.effectiveDate && <p>Effective {dateLabel(record.effectiveDate)}</p>}
           {record.medicine && <p>{record.medicine} · {record.action}{record.target && ` · ${record.target}`}{record.uncertain && " · Uncertain"}</p>}

@@ -87,6 +87,7 @@ function DocumentPaper({ doc }: { doc: DocumentDetail }) {
   const [url, setUrl] = useState<string>();
   const [failed, setFailed] = useState(false);
   const [page, setPage] = useState(1);
+  const [showPdf, setShowPdf] = useState(false);
   useEffect(() => {
     const controller = new AbortController();
     let objectUrl: string | undefined;
@@ -117,11 +118,12 @@ function DocumentPaper({ doc }: { doc: DocumentDetail }) {
         <a className="text-link" href={url} target="_blank" rel="noopener noreferrer">Open original {doc.mediaType === "application/pdf" ? "PDF" : "image"} <ArrowUpRight size={15} /></a>
         <a className="text-link" href={`/api/documents/${doc.id}/file`}>Download original</a>
         {doc.mediaType === "application/pdf" && <>
-          <iframe className="pdf-preview" src={`${url}#page=${page}`} title="Original PDF preview" />
-          <label>Extracted page <select value={page} onChange={(event) => setPage(Number(event.target.value))}>
+          <label className="pdf-page-picker">Extracted page <select value={page} onChange={(event) => setPage(Number(event.target.value))}>
             {Array.from({ length: doc.pageCount ?? 1 }, (_, index) => <option key={index} value={index + 1}>{index + 1}</option>)}
           </select></label>
           <pre>{doc.rawPages?.[page - 1] || "No readable text layer on this page. Open the original for manual review."}</pre>
+          <button type="button" className="text-link" aria-expanded={showPdf} onClick={() => setShowPdf(!showPdf)}>{showPdf ? "Hide inline PDF" : "Show inline PDF"}</button>
+          {showPdf && <iframe className="pdf-preview" src={`${url}#page=${page}`} title="Original PDF preview" />}
         </>}
       </div> : original === undefined ? <p role="status">Opening original…</p> : <p>{original}</p>}
     <footer>Fictional demonstration record</footer>

@@ -67,6 +67,14 @@
 - `node tests/care-smoke.mjs --restart` verified the linked evidence, completed task, clinician confirmation and original PDF bytes after both containers restarted. `node tests/voice-smoke.mjs` passed against a separate fresh Compose volume with mocked browser speech and live upload, Ask, task and consent operations.
 - Context remains limited to one task-linked handover, with at most one automatically surfaced recent authorized reviewed observation. Source review and clinician confirmation still require an authorized reviewer. Physical microphone transcription and audible playback remain pending manual verification.
 
+## Phase 6 · 28 November 2026 IST
+
+- Added a collapsible first-run demo guide on Home. Made the native inline PDF viewer optional after the visual review and fixed a stale service banner after API recovery. Feature scope, runtime dependencies and Compose defaults stayed in freeze.
+- Built both images from an isolated Git archive with a fresh Compose project and volume. The default port returned HTTP 200 without `.env`, application keys or database initialization. Both services became healthy. The Phase 5 review volume was preserved.
+- All 24 backend tests, `npm run lint`, `npm run build` and `npm run typecheck` passed. The live golden care workflow, authorized printing, revocation, actual API outage and recovery, and restart persistence passed. See the [release report](RELEASE-REPORT.md).
+- Reviewed nine screens at 320, 390, 768 and 1440 pixels. Captured 18 final screenshots at 390 and 1440 pixels in `docs/screenshots/`. Tested speech controls with mocks against the live API. Native Chrome began listening without human speech. Physical transcription, audible playback and human visual acceptance remain open.
+- Updated the evaluator README and documented original contributions, prototype privacy limits and submission requirements. Stop for human acceptance. The owner must still decide licensing and approve any publication.
+
 ## Update template
 - Date / phase:
 - Completed:

@@ -80,3 +80,12 @@ Record future decisions with date, alternatives, tradeoffs and approval status. 
 | Keep task completion, evidence linkage and clinician-source confirmation distinct | Implemented | A completed task may still have an unresolved discrepancy. Only appropriate reviewed, attributable evidence can support a clinician-source confirmation in Memory. Corrections and links preserve history. |
 | Generate a scoped visit summary and print in the browser | Implemented | Use current reviewed record projections on open and again before app-initiated printing. State scope limitations on the page and make clear that printed or saved copies cannot be remotely revoked. No export storage, public sharing or PDF dependency was added. |
 | Reuse bounded Ask and explicit draft confirmation | Implemented | Ask can open a summary, show a permission-checked handover or propose a contextual clarification draft. Assignment and acceptance still use the Care transitions. Native microphone and audible playback remain pending human verification. |
+
+## Phase 6 release hardening · 28 November 2026 IST
+
+| Decision | Status | Reason |
+|---|---|---|
+| Keep the evaluator guide on Home | Implemented | A collapsible guide explains the fictional workspace, keyless setup and first three actions without blocking the app. |
+| Show extracted PDF text before the optional native preview | Implemented | Native PDF frames can remain dark or empty in some browser environments. The reviewer can open the source, download it or request inline rendering. Extracted text remains a review aid. |
+| Separate connection errors from action errors | Implemented | A successful workspace read clears an outage indicator while retaining unrelated action feedback. Protected content is removed when workspace authorization cannot be refreshed. |
+| Verify release from an isolated archive and fresh named volume | Implemented | Exercises the documented port and keyless setup using staged source. The existing review volume is preserved. |

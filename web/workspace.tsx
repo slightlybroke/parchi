@@ -41,6 +41,7 @@ export function Workspace({ children }: { children: ReactNode }) {
   const [snapshot, setSnapshot] = useState<Snapshot>();
   const [patient, setPatient] = useState<PersonId>("papa");
   const [error, setError] = useState("");
+  const [offline, setOffline] = useState(false);
   const [switching, setSwitching] = useState(false);
   const [saving, setSaving] = useState(false);
   const [retry, setRetry] = useState(0);
@@ -55,11 +56,14 @@ export function Workspace({ children }: { children: ReactNode }) {
       const controller = new AbortController();
       reading.current = controller;
       openWorkspace(controller.signal).then((data) => {
-        if (!controller.signal.aborted) setSnapshot(data);
+        if (!controller.signal.aborted) {
+          setSnapshot(data);
+          setOffline(false);
+        }
       }).catch(() => {
         if (!controller.signal.aborted) {
           setSnapshot(undefined);
-          setError("The Parchi service is unavailable. Try again.");
+          setOffline(true);
         }
       });
     }
@@ -129,10 +133,10 @@ export function Workspace({ children }: { children: ReactNode }) {
             </div>}
           </div>
         </header>
-        <main id="workspace-main" tabIndex={-1} className="main" aria-busy={switching || (!state && !error)}>
-          {error && <p role="alert" className="notice denied">{error}</p>}
-          {!state && error && <button className="button secondary" onClick={() => { setError(""); setRetry(retry + 1); }}>Retry workspace</button>}
-          {state && !switching ? children : !error && <p role="status">Opening the demo workspace…</p>}
+        <main id="workspace-main" tabIndex={-1} className="main" aria-busy={switching || (!state && !error && !offline)}>
+          {(offline || error) && <p role="alert" className="notice denied">{offline ? "The Parchi service is unavailable. Try again." : error}</p>}
+          {!state && (offline || error) && <button className="button secondary" onClick={() => { setOffline(false); setError(""); setRetry(retry + 1); }}>Retry workspace</button>}
+          {state && !switching ? children : !error && !offline && <p role="status">Opening the demo workspace…</p>}
         </main>
       </div>
       <nav className="mobile-nav" aria-label="Mobile workspace">{mobileOrder.map((index) => navLink(index, true))}</nav>

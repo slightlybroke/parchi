@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowDownRight, ArrowRight, ArrowUpRight, AudioLines, CalendarDays, ChevronRight, FileText, Mic, Send, ShieldCheck } from "lucide-react";
+import { ArrowDownRight, ArrowRight, ArrowUpRight, AudioLines, ChevronRight, FileText, Mic, Send, ShieldCheck } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Care, Circle, TaskRow } from "./collaboration";
 import { askApi, currentWorkspace, resetAsk } from "./api";
@@ -30,9 +30,17 @@ function Home() {
   const pending = documents.filter((doc) => !state.events.some((event) => event.documentId === doc.id));
   return <>
     <header className="home-heading">
-      <div><h1>Your family’s health, <em>on record.</em></h1><p>Care shouldn’t depend on one person.</p></div>
-      <span className="edition-date"><CalendarDays size={15} aria-hidden="true" /> {dateLabel("2026-11-28")}</span>
+      <div><h1>Your family’s health, <em>on record.</em></h1><p>Care shouldn’t depend on one person. Keep reviewed records and care handovers together.</p></div>
     </header>
+    <details className="demo-guide">
+      <summary>Explore the fictional demo <span>No account or API keys required.</span></summary>
+      <p>See how another family member can take over with the patient’s permission.</p>
+      <ol>
+        <li>As Anika, <Link href="/vault">review a fictional prescription in Vault</Link>.</li>
+        <li>Use <Link href="/circle">Circle</Link> and the Demo identity selector to try patient-controlled access.</li>
+        <li><Link href="/ask">Ask for Papa’s prescription</Link> by typing or speaking, then open its source.</li>
+      </ol>
+    </details>
     <div className="home-grid">
       <section className="voice-feature">
         <Waveform />
