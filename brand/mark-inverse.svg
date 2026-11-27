@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 72" role="img" aria-label="Parchi prescription mark, inverse">
+  <path d="M10 5H43L56 18V65L48 60L40 65L32 60L24 65L16 60L8 65V8Q8 5 10 5Z" fill="#F5F4ED"/>
+  <path d="M43 5V18H56Z" fill="#92B5A0"/>
+  <path d="M20 29H44M20 39H35M20 49H40" stroke="#235846" stroke-width="3.5" stroke-linecap="round"/>
+</svg>

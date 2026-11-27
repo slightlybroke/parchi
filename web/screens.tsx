@@ -1,0 +1,137 @@
+"use client";
+
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { ArrowDownRight, ArrowRight, ArrowUpRight, AudioLines, CalendarDays, ChevronRight, FileText, Mic, Send, ShieldCheck } from "lucide-react";
+import { useState, type FormEvent } from "react";
+import { Care, Circle, TaskRow } from "./collaboration";
+import { answerQuestion, canManage, discrepancy, reviewedRecords, visibleDocuments, visibleTasks, type AskResult } from "./demo";
+import { dateLabel, family, patients, prompts } from "./fixtures";
+import { DocumentScreen, Memory, Vault } from "./records";
+import { Empty, Notice, PageTitle, RecordLink, SectionTitle, Status } from "./ui";
+import { Avatar, PatientPicker, useDemo } from "./workspace";
+
+function Waveform() {
+  const bars = [12, 20, 13, 27, 39, 19, 47, 65, 37, 82, 58, 27, 70, 96, 64, 37, 82, 56, 29, 60, 38, 20, 34, 16, 22, 9, 5];
+  return <div className="waveform" aria-hidden="true">{bars.map((height, index) =>
+    <span key={index} style={{ height: `${height}%`, opacity: index < 3 || index > 23 ? .35 : index % 3 === 0 ? .58 : 1 }} />)}</div>;
+}
+
+function Home() {
+  const { state, dispatch } = useDemo();
+  const documents = visibleDocuments(state).filter((doc) => doc.patientId === state.patient).sort((a,b) => b.date.localeCompare(a.date));
+  const tasks = visibleTasks(state).filter((task) => task.patientId === state.patient && ["Assigned", "Accepted"].includes(task.status));
+  const conflict = discrepancy(reviewedRecords(state, state.patient));
+  const pending = documents.filter((doc) => !state.events.some((event) => event.documentId === doc.id));
+  return <>
+    <header className="home-heading">
+      <div><h1>Your family’s health, <em>on record.</em></h1><p>Care shouldn’t depend on one person.</p></div>
+      <span className="edition-date"><CalendarDays size={15} aria-hidden="true" /> {dateLabel("2026-11-28")}</span>
+    </header>
+    <div className="home-grid">
+      <section className="voice-feature">
+        <Waveform />
+        <div className="voice-content">
+          <span className="voice-kicker"><AudioLines size={17} aria-hidden="true" /> ASK PARCHI</span>
+          <h2>Find a<br />health record.</h2>
+          <p>Find a prescription, check a follow-up, or look back at a health change.</p>
+          <Link className="button voice-button" href="/ask"><Mic size={17} aria-hidden="true" /> Ask Parchi <ArrowUpRight size={15} aria-hidden="true" /></Link>
+        </div>
+      </section>
+      <section className="family-panel">
+        <SectionTitle title="Family circle" href="/circle" action="Manage" />
+        <div className="family-list" aria-label="Select an active patient">{patients.map((person) =>
+          <button type="button" className="family-row" key={person} aria-pressed={state.patient === person} onClick={() => dispatch({ type: "patient", patient: person })}>
+            <Avatar person={person} /><span className="row-copy"><strong>{family[person].name}</strong><small>{family[person].role}</small></span>
+            {state.patient === person ? <span className="selected-dot" aria-label="Selected" /> : <ChevronRight size={15} className="family-arrow" aria-hidden="true" />}
+          </button>)}</div>
+      </section>
+    </div>
+    {conflict && <div className="home-alert"><Notice title="Medication discrepancy to review" tone="warning"><Link href="/memory">Open the timeline and both sources</Link></Notice></div>}
+    {!conflict && pending.length > 0 && <div className="home-alert"><Notice title={`${pending.length} record${pending.length === 1 ? "" : "s"} awaiting review`}><Link href="/vault">Open Vault</Link></Notice></div>}
+    <div className="home-bottom">
+      <section><SectionTitle title="Recent records" href="/vault" action="Open Vault" /><p className="section-context">For {family[state.patient].name}</p>
+        {documents.length ? <div className="row-list">{documents.slice(0, 3).map((doc) =>
+          <RecordLink key={doc.id} doc={doc} reviewed={state.events.some((event) => event.documentId === doc.id)} />)}</div> :
+          <Empty title="No visible records">Open Vault to see what is available to this demo identity.</Empty>}
+      </section>
+      <section><SectionTitle title="Care responsibilities" href="/care" action="View tasks" /><p className="section-context">For {family[state.patient].name}</p>
+        {tasks.length ? <div className="row-list">{tasks.slice(0, 3).map((task) => <TaskRow key={task.id} task={task} />)}</div> :
+          <Empty title="No open responsibilities">A new handover will appear here once assigned.</Empty>}
+        <Link href="/circle" className="circle-link"><ShieldCheck size={18} aria-hidden="true" /><span>Manage who can see records</span><ArrowRight size={15} aria-hidden="true" /></Link>
+      </section>
+    </div>
+  </>;
+}
+
+function AskResultView({ result }: { result: AskResult }) {
+  switch (result.type) {
+    case "restricted": return <Notice tone="denied" title="Access restricted">This demo identity does not have the needed scope. Visit <Link href="/circle">Circle</Link> to check access.</Notice>;
+    case "clarify": return <Notice title="Confirm which family member you mean">Choose the intended patient before asking again.</Notice>;
+    case "unsupported": return <Notice title="This question is outside the demo">Try a prescription, medication history, lab report, recorded follow-up or care task.</Notice>;
+    case "empty": return <Empty title="No matching reviewed records">Try another question or check Vault for available records.</Empty>;
+    case "task": return <section className="panel answer-panel"><h2>Draft a care responsibility</h2><p>Choose an assignee and confirm the handover in Care.</p><Link className="button primary" href="/care/new">Open task draft <ArrowRight size={16} /></Link></section>;
+    case "conflict": return <section className="answer-stack">
+      <Notice tone="warning" title="Unresolved medication discrepancy">These records leave the medication change unclear. Ask the prescribing clinician or pharmacist to confirm.</Notice>
+      <div className="row-list">{result.records.map(({ doc, event }) => <div key={doc.id}><p className="evidence-caption">{event.medicine} · {event.action}</p><RecordLink doc={doc} /></div>)}</div>
+      <Link className="text-link" href="/memory">Open medication timeline <ArrowUpRight size={16} /></Link>
+    </section>;
+    case "history": return <ol className="timeline">{result.records.map(({ doc, event }) =>
+      <li key={doc.id}><time dateTime={event.date}>{dateLabel(event.date)}</time><div><h2>{event.medicine || doc.title}</h2><p>{event.action}</p><Link href={`/vault/${doc.id}#original`} className="text-link">Open source <ArrowUpRight size={15} /></Link></div><Status tone={event.action === "Unclear" ? "warning" : "good"}>{event.action === "Unclear" ? "Unclear" : "Reviewed"}</Status></li>)}</ol>;
+    default: {
+      const { doc, event } = result.record;
+      return <section className="panel answer-panel"><div className="answer-type"><FileText size={18} aria-hidden="true" />{result.type === "lab" ? "Lab observation" : result.type === "follow-up" ? "Documented follow-up" : "Reviewed prescription"}</div>
+        <h2>{result.type === "lab" ? doc.observation ?? doc.title : result.type === "follow-up" ? doc.followUp : event.medicine || doc.title}</h2>
+        <p>{result.type === "prescription" && event.medicine ? `Documented action: ${event.action.toLowerCase()}. ` : ""}Reviewed record dated {dateLabel(event.date)}.</p>
+        {event.action === "Unclear" && result.type === "prescription" && <Notice tone="warning" title="The source leaves the change unclear">Ask the prescribing clinician or pharmacist to confirm.</Notice>}
+        <RecordLink doc={doc} />
+      </section>;
+    }
+  }
+}
+
+function Ask() {
+  const { state } = useDemo();
+  const [input, setInput] = useState("");
+  const [submitted, setSubmitted] = useState("");
+  const [mic, setMic] = useState(false);
+  const result = submitted ? answerQuestion(state, submitted) : null;
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (input.trim()) setSubmitted(input.trim());
+  }
+  return <>
+    <PageTitle title="Ask Parchi" description="Find information already documented in your family’s records." action={<PatientPicker />} />
+    <section className="ask-console">
+      <div className="ask-intro"><button type="button" className="mic-button" aria-label="Microphone options" aria-expanded={mic} onClick={() => setMic(!mic)}><Mic size={25} aria-hidden="true" /></button>
+        <div><h2>What would you like to find?</h2><p>Searching for {family[state.patient].name} · Simulated results</p></div>
+      </div>
+      {mic && <Notice title="Microphone unavailable in this prototype">Type your question or try a sample. The demo does not record or transcribe audio.</Notice>}
+      <form className="question-form" onSubmit={submit}><label className="sr-only" htmlFor="question">Your question</label>
+        <input id="question" value={input} onChange={(event) => setInput(event.target.value)} maxLength={240} placeholder="e.g. Find Papa’s latest prescription" />
+        <button type="submit" className="button primary" disabled={!input.trim()}><Send size={17} aria-hidden="true" /> Ask</button>
+      </form>
+    </section>
+    {result && <section className="result-region" aria-live="polite" aria-label="Simulated answer"><SectionTitle title="From the records" /><p className="submitted-question" dir="auto">{submitted}</p><AskResultView result={result} /></section>}
+    <div className="suggestions"><strong>Try an example</strong><div className="action-row">{prompts.map((prompt) =>
+      <button className="button secondary suggestion" key={prompt.label} type="button" lang={prompt.lang} onClick={() => {
+        setInput(prompt.query); document.getElementById("question")?.focus();
+      }}>{prompt.label}<ArrowDownRight size={14} aria-hidden="true" /></button>)}</div></div>
+  </>;
+}
+
+export function Screen({ section, id, review }: { section: string; id?: string; review: boolean }) {
+  const { state } = useDemo();
+  const router = useRouter();
+  const contextKey = `${state.actor}:${state.patient}`;
+  switch (section) {
+    case "vault": return id ? <DocumentScreen key={`${contextKey}:${id}`} id={id} review={review} /> : <Vault key={state.actor} />;
+    case "memory": return <Memory />;
+    case "ask": return <Ask key={contextKey} />;
+    case "circle": return <Circle key={contextKey} />;
+    case "care": return id === "new" && !canManage(state.actor, state.patient) ?
+      <Notice tone="denied" title="Task drafting unavailable"><button className="text-link" onClick={() => router.push("/care")}>Back to Care</button></Notice> :
+      <Care key={`${contextKey}:${id}`} id={id === "new" ? undefined : id} fromAsk={id === "new"} />;
+    default: return <Home />;
+  }
+}

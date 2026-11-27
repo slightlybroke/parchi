@@ -1,0 +1,26 @@
+/* Parchi brand tokens v0.1. UI implementation should import or map these. */
+:root {
+  --parchi-forest: #235846;
+  --parchi-paper: #F5F4ED;
+  --parchi-sage: #92B5A0;
+  --parchi-ink: #202923;
+  --parchi-surface: #FFFFFF;
+  --parchi-muted: #53635A;
+  --parchi-border: #D9DED5;
+  --parchi-soft-sage: #E4EEE6;
+  --parchi-warning: #875214;
+  --parchi-warning-bg: #FFF2DD;
+  --parchi-danger: #A13B36;
+  --parchi-danger-bg: #FBECE8;
+  --parchi-font: Manrope, "Noto Sans Devanagari", system-ui, sans-serif;
+  --parchi-radius-control: 10px;
+  --parchi-radius-card: 14px;
+  --parchi-radius-pill: 999px;
+  --parchi-space-1: 4px;
+  --parchi-space-2: 8px;
+  --parchi-space-3: 12px;
+  --parchi-space-4: 16px;
+  --parchi-space-6: 24px;
+  --parchi-space-8: 32px;
+  --parchi-touch-target: 44px;
+}

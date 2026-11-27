@@ -1,0 +1,42 @@
+# Decision log
+
+| Decision | Status | Reason |
+|---|---|---|
+| Parchi / पर्ची, tagline, mission, module names | Working identity locked by project owner | Familiar prescription metaphor and future extension |
+| Fresh repository; no Caren code reuse | Locked | Distinct identity and fresh implementation |
+| Brand palette Forest/Paper/Sage/Ink | Locked for prototype | User-provided values |
+| Provisional receipt-style mark and typography | Proposed | Editable assets, review before finalizing |
+| Next.js + FastAPI + SQLite | Proposed baseline | Familiar stack, persistent keyless Docker; verify toolchain |
+| UI design before vertical implementation | Proposed | Fast feedback; timebox, don't build UI twice |
+| Synthetic-data-only prototype | Required for safe demo | Avoid sensitive information and false clinical claims |
+| No mandatory external keys | Required by supplied brief | Reliable judging startup |
+
+Record future decisions with date, alternatives, tradeoffs and approval status. Do not silently change scope or brand.
+
+## Phase 0 proposals · 28 November 2026 IST
+
+| Decision | Status | Alternatives and tradeoffs |
+|---|---|---|
+| Next.js 16/Node 24 plus FastAPI/Python 3.12 and SQLite, with a same-origin proxy and private volume | Proposed | One full-stack service would reduce container count. The two-service baseline preserves the documented API and ingestion boundary. Exact dependency and image pins are open until clean builds verify compatibility. |
+| One fictional scenario catalog, typed UI fixtures first, idempotent backend seed next | Proposed | Parallel fixtures would be faster to start but can drift between design and judging. Stable IDs and matching originals keep the same journey verifiable. |
+| Deterministic Ask and manual review as the keyless baseline | Proposed | Hosted models or local OCR can improve input coverage and add configuration or build risk. Browser voice is optional, and supported text flows remain usable with providers unavailable. |
+| Server-controlled demo sessions, explicit scoped consent, separate task transitions | Proposed | Relationship-based access is simpler to demonstrate but gives patients less control. Scope checks at every protected boundary keep delegation explicit. |
+| Append-only reviewed facts and persisted discrepancy state | Proposed | Latest-document-wins would simplify retrieval but can silently erase documented history. Explicit actions, provenance and unresolved states preserve the record. |
+
+## Phase 1 implementation · 28 November 2026 IST
+
+| Decision | Status | Tradeoff |
+|---|---|---|
+| Pin Next.js 16.4.6, React 19.3.1, TypeScript 5.9.3 and Tailwind 4.3.5 | Implemented for Phase 1 | Uses the approved frontend stack. Verified npm engine and peer metadata, then validated the installed pins with production build, lint and type checking. |
+| Share a typed scenario and a React reducer, with browser storage | Implemented for Phase 1 | Gives all views consistent fictional identities, reviews, consent, relationship labels and care transitions across navigation and reload. State is scoped to the browser, and the permission model is a simulation. |
+| Render immutable fictional sources in the app and simulate intake through explicit samples | Implemented for Phase 1 | Keeps the source/field comparison usable without OCR or file processing. Local file selection validates basic input and provides feedback. Sample review is the route that creates demo records. |
+| Present Ask output as source-linked, intent-specific views | Implemented for Phase 1 | Uses deterministic bounded language matching and shows microphone-unavailable, clarification, unsupported, restricted and discrepancy states. |
+| Use the brand tokens with Georgia display typography and system UI text | Implemented for Phase 1, design review pending | The editorial heading treatment and subtle waveform anchor the stationery direction using local fonts and existing brand assets. |
+
+## Phase 1 checkpoint · 28 November 2026 IST
+
+| Decision | Status | Reason |
+|---|---|---|
+| Develop and test the backend in the Python 3.12 service image | Proposed for Phase 2 | Windows Docker CLI, Linux engine and Compose work by absolute path. Host Python 3.12 is available as an optional native debugging path. |
+| Start API-backed sessions from a versioned fictional seed | Proposed for integration | Phase 1 browser state has simulated identity and consent. Keep it out of the authoritative database. |
+| Keep the existing screens and move domain decisions behind a typed same-origin API | Proposed for integration | Forms, navigation and result components carry forward. The server owns scoped reads, evidence, review state and task transitions. See the [readiness and migration review](PHASE-1-CHECKPOINT.md). |

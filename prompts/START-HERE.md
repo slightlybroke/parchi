@@ -1,0 +1,27 @@
+# Parchi | Copy-paste prompts for Codex
+
+Use these in order. Each prompt is separate. Do not paste all phases at once. Review each phase and approve the next. Dictating prompts with Wispr Flow, if using it, is a separate development activity from Parchi's voice interface.
+
+## 0 — Context and implementation plan (FIRST PROMPT)
+You are the founding product engineer and design partner for Parchi, a fresh voice-first family health management prototype. Read AGENTS.md, docs/PRODUCT.md, docs/UX.md, docs/ARCHITECTURE.md, docs/BUILD.md, docs/HACKATHON.md, docs/DECISIONS.md, docs/STATUS.md and brand/BRAND.md plus the brand tokens and SVG assets. Treat the user's locked brand and the supplied hackathon requirements as constraints. Inspect the local folder and toolchain without installing anything. Do not reuse Caren or implement application code yet. Produce a concise implementation plan with route map, proposed data model, stack/version choices, milestone gates, zero-key deployment, safety rules, risks and explicit assumptions. Identify tradeoffs rather than asking questions that the files already answer. Update docs/DECISIONS.md only for proposals and docs/STATUS.md. Stop for review.
+
+## 1 — UI design prototype
+Implement the approved design direction using the Parchi brand assets and tokens. Build a mobile-first responsive Next.js/TypeScript prototype with an elegant desktop adaptation. Routes: Home, Vault, Review, Memory, Ask, Circle, Care. Use one typed synthetic fixture source and clear demo labels. Design the complete main journey, including unresolved medication, access restricted, empty, loading, error, microphone-unavailable, review and care states. No external AI, real auth or fake live processing in this phase. Make navigation, patient switching and prototype state interactions useful; avoid an overbuilt landing page and unnecessary dashboards. Use real accessible HTML controls and text, no screenshot-based UI. Inspect the current app and run build/lint; use browser tooling to inspect 1440px and 390px layouts if available, save screenshots and fix obvious layout issues. Report what works, what is mocked and what could not be tested. Stop after a reviewable UI prototype; update STATUS.
+
+## 2 — Engineering foundation
+Keep approved UI. Add a minimal FastAPI backend with SQLite and private persistent file storage, seed synthetic data, establish server-controlled demo sessions, health endpoint, same-origin API routing and authorization boundary. Implement docker-compose.yml, Dockerfiles, .env.example placeholders and README. App must start on port 3000 without a .env or secrets. Verify clean build/start if Docker exists, otherwise report exact limitation and test locally. Do not expand into unrelated features. Update STATUS and decision log.
+
+## 3 — Vault and Memory
+Implement the first complete vertical slice: upload PDF/image → extract supported text or clearly fall back to manual review → verify patient/date/facts → append reviewed evidence-linked events → update timeline and medication history. Preserve original files with authorized source preview. Add deterministic rules for explicit starts/stops/replacements, uncertain changes and conflicting records. Write tests for out-of-order uploads, unreviewed data, unrelated prescriptions, ambiguity, patient separation and source access. No treatment advice. Connect approved UI to actual API, remove mocks from this flow, document actual test results. Update STATUS.
+
+## 4 — Ask and Circle
+Implement consent grants/revocation and authorization across all record, source, list and query endpoints. Add relationship-aware supported English/Hindi/Hinglish intents, source-backed answer, clarification/conflict/denial/unsupported states. Add optional browser speech recognition and opt-in playback with transcript and typed fallback; handle unsupported browsers and disclose external processing. Optional AI adapters may improve intent parsing, but do not make keys necessary or permit direct state changes. Test permissions before any protected data retrieval, revocation, ambiguous relationships, unknown intents and new record changing query results. Report supported languages and limitations accurately. Update STATUS.
+
+## 5 — Care workflow
+Implement patient-authorized scoped handover: draft, assign, accept by correct caregiver, complete, cancel; persistent audit trail, access separate from task state. Link relevant authorized records. Add tests for invalid transitions, wrong actors, expired/revoked access and persistence. Make the approved UI real, not a canned simulation. Update STATUS.
+
+## 6 — Release hardening
+Audit the repository against docs/HACKATHON.md. Run tests, lint/build, fresh no-key Docker startup and relevant browser flows wherever possible. Verify no .env or real patient information in public artifacts. Check the complete demo journey using fictional records and make sure unresolved clinical changes are not presented as current treatment. Write a truthful README, dependency/fallback notes, new contribution log and release checklist with actual test results. Do not deploy or push without my explicit approval. List blockers and remaining limitations. Stop for release review.
+
+## New session handoff
+Read AGENTS.md, docs/STATUS.md and docs/DECISIONS.md, then inspect git status and the relevant code. Continue only the next approved milestone; preserve uncommitted user changes. Summarize completed work and test results before making changes if context is unclear.
