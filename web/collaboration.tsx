@@ -8,6 +8,7 @@ import { canManage, canRead } from "./demo";
 import { actors, dateLabel, family, kinds, patients, type ActorId, type CareTask, type Kind, type TaskStatus } from "./fixtures";
 import { Empty, Notice, PageTitle, SectionTitle, Status } from "./ui";
 import { Avatar, PatientPicker, useDemo } from "./workspace";
+import { HandoverPanel } from "./care-packet";
 
 export function Circle() {
   const { state, dispatch } = useDemo();
@@ -89,7 +90,11 @@ export function Care({ id, fromAsk }: { id?: string; fromAsk?: boolean }) {
   const [showForm, setShowForm] = useState(fromAsk ?? false);
   const [filter, setFilter] = useState<"all" | "open" | "history">("all");
   const router = useRouter();
-  const requestedSource = useSearchParams().get("source");
+  const query = useSearchParams();
+  const requestedSource = query.get("source");
+  const requestedDiscrepancy = query.get("clarification");
+  const discrepancy = state.discrepancies.find(({ unclear, confirmation }) =>
+    unclear.doc.id === requestedDiscrepancy && unclear.doc.patientId === state.patient && !confirmation);
   const tasks = state.tasks;
   const task = tasks.find((item) => item.id === id);
   const managed = canManage(state, state.patient);
@@ -99,9 +104,10 @@ export function Care({ id, fromAsk }: { id?: string; fromAsk?: boolean }) {
     event.preventDefault();
     const data = new FormData(event.currentTarget);
     const title = String(data.get("title")).trim();
-    if (!title || !managed) return;
+    if (!title || !managed || (requestedDiscrepancy && (!discrepancy || !data.has("confirmClarification")))) return;
     const result = await dispatch({ type: "draft", title, assignee: data.get("assignee") as ActorId,
-      due: String(data.get("due")), sourceId: String(data.get("source")) || undefined });
+      due: String(data.get("due")), sourceId: discrepancy?.unclear.doc.id ?? (String(data.get("source") ?? "") || undefined),
+      discrepancyId: discrepancy?.unclear.doc.id });
     if (result?.id) router.push(`/care/${result.id}`);
   }
 
@@ -127,6 +133,7 @@ export function Care({ id, fromAsk }: { id?: string; fromAsk?: boolean }) {
           <Avatar person={item.actor} size="small" /><div className="row-copy"><strong>{item.action} · {family[item.actor].name}</strong><small>{dateLabel(item.at)}</small></div>
         </li>)}</ol></section>
       </div> : <Notice tone="denied" title="Task unavailable">This task may be missing or outside your current demo access.</Notice>}
+      {task && <HandoverPanel task={task} />}
     </>;
   }
 
@@ -134,14 +141,19 @@ export function Care({ id, fromAsk }: { id?: string; fromAsk?: boolean }) {
     (filter === "all" || (["Completed", "Cancelled"].includes(item.status) === (filter === "history"))));
   return <>
     <PageTitle title="Parchi Care" description="Make it clear who is taking care of what."
-      action={managed && <button className="button primary" type="button" aria-expanded={showForm} onClick={() => setShowForm(!showForm)}><Plus size={18} /> New task</button>} />
-    {managed && showForm && <form className="panel form-stack draft-form" onSubmit={draft}>
+      action={<div className="action-row"><Link className="button secondary" href="/care/summary">Doctor visit summary</Link>
+        {managed && <button className="button primary" type="button" aria-expanded={showForm} onClick={() => setShowForm(!showForm)}><Plus size={18} /> New task</button>}
+      </div>} />
+    {requestedDiscrepancy && !discrepancy && <Notice title="Clarification unavailable">Open Memory to check the current patient and discrepancy.</Notice>}
+    {managed && showForm && (!requestedDiscrepancy || discrepancy) && <form className="panel form-stack draft-form" onSubmit={draft}>
       <h2>Draft a responsibility for {family[state.patient].name}</h2>
       <p>The recipient can see and accept the task after you assign it. Record access is managed in Circle.</p>
       <label>Task name<input name="title" defaultValue={requestedSource ? "Request clarification from the clinician" : fromAsk ? `Coordinate ${family[state.patient].name}’s follow-up` : ""} required maxLength={100} placeholder="e.g. Book a follow-up visit" /></label>
       <div className="form-columns"><label>Assign to<select name="assignee" defaultValue="rohan">{actors.map((actor) => <option value={actor} key={actor}>{family[actor].name}</option>)}</select></label>
         <label>Due date (optional)<input type="date" name="due" /></label></div>
-      <label>Source record (optional)<select name="source" defaultValue={records.some((doc) => doc.id === requestedSource) ? requestedSource ?? "" : ""}><option value="">No source</option>{records.map((doc) => <option key={doc.id} value={doc.id}>{doc.title}</option>)}</select></label>
+      {discrepancy ? <><p>Clarification source · {discrepancy.unclear.doc.title}</p>
+        <label className="check-line"><input type="checkbox" name="confirmClarification" required /> I checked the patient, caregiver and clarification source.</label></> :
+        <label>Source record (optional)<select name="source" defaultValue={records.some((doc) => doc.id === requestedSource) ? requestedSource ?? "" : ""}><option value="">No source</option>{records.map((doc) => <option key={doc.id} value={doc.id}>{doc.title}</option>)}</select></label>}
       <button type="submit" className="button primary">Save draft</button>
     </form>}
     <div className="filter-row"><PatientPicker />{(["all", "open", "history"] as const).map((item) =>

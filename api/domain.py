@@ -162,7 +162,8 @@ def review(db, actor, doc, form, detail):
 
 
 def task_views(db, actor, task_id=None):
-    rows = db.execute(f"""SELECT * FROM tasks WHERE {TASK_SCOPE}
+    rows = db.execute(f"""SELECT *, EXISTS(SELECT 1 FROM care_context WHERE task=tasks.id) AS clarification
+         FROM tasks WHERE {TASK_SCOPE}
          AND (:id IS NULL OR id=:id) ORDER BY rowid DESC""", {"actor": actor, "id": task_id})
     result = []
     for row in rows:
@@ -173,6 +174,17 @@ def task_views(db, actor, task_id=None):
                 task["sourceId"] = row["source"]
             else:
                 task["title"] = "Care responsibility · source access restricted"
+        if actor not in (row["creator"], row["patient"]) and task["title"] == row["title"]:
+            # Free text may contain references outside the scope of the linked source.
+            title = row["title"].casefold()
+            if row["clarification"] and task.get("sourceId"):
+                task["title"] = "Request clarification from the clinician"
+            elif re.search(r"\b(appointment|visit|follow[- ]up)\b", title):
+                task["title"] = "Arrange a follow-up appointment"
+            elif re.search(r"\b(collect|pick up)\b", title):
+                task["title"] = "Collect the medicines"
+            else:
+                task["title"] = "Family care responsibility"
         task["history"] = [
             {"actor": entry["actor"], "action": entry["action"].split(":", 1)[1], "at": entry["at"]}
             for entry in db.execute("SELECT * FROM audit WHERE object_id=? AND action LIKE 'task:%' ORDER BY id",
@@ -189,10 +201,19 @@ def create_task(db, actor, form):
         raise Problem(422, "invalid_assignee", "Choose a valid demo assignee.")
     if form.sourceId and document(db, actor, form.sourceId)["patientId"] != form.patientId:
         raise missing()
+    if form.discrepancyId:
+        if not form.confirmed or form.sourceId != form.discrepancyId:
+            raise Problem(422, "confirmation_required", "Confirm the clarification draft with its original source.")
+        scoped = records(db, actor, form.patientId)
+        if not any(item["unclear"]["doc"]["id"] == form.discrepancyId and not item.get("confirmation")
+                   for item in disagreements(db, scoped)):
+            raise conflict()
     identity = uuid4().hex
     db.execute("INSERT INTO tasks VALUES (?,?,?,?,?,?,?, 'Draft')",
                (identity, form.patientId, actor, form.assignee, form.sourceId, form.title,
                 form.due.isoformat() if form.due else ""))
+    if form.discrepancyId:
+        db.execute("INSERT INTO care_context VALUES (?,?)", (identity, form.discrepancyId))
     audit(db, actor, "task:Draft", identity)
     return identity
 

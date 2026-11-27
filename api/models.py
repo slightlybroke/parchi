@@ -70,6 +70,13 @@ class Draft(Input):
     title: ShortText
     due: Date | None = None
     sourceId: Identifier | None = None
+    discrepancyId: Identifier | None = None
+    confirmed: Literal[True] | None = None
+
+
+class EvidenceAttachment(Input):
+    sourceId: Identifier
+    confirmed: Literal[True]
 
 
 class Transition(Input):

@@ -13,7 +13,7 @@ from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import UploadFile
 from starlette.formparsers import MultiPartException, MultiPartParser
 
-from . import ask as intelligence, domain, ingestion, models, temporal
+from . import ask as intelligence, care, domain, ingestion, models, temporal
 from .storage import configured_storage, encode
 
 COOKIE = "parchi_demo"
@@ -31,6 +31,17 @@ def actor_for(db, request):
     if not row:
         raise domain.Problem(401, "demo_session_required", "Open a demo session to continue.")
     return row["actor"]
+
+
+def with_care_links(db, actor, disputes):
+    links = care.discrepancy_tasks(db, actor, disputes)
+    return [{**item, "careTasks": links.get(item["unclear"]["doc"]["id"], [])} for item in disputes]
+
+
+def workspace_view(db, actor):
+    result = domain.snapshot(db, actor)
+    result["discrepancies"] = with_care_links(db, actor, result["discrepancies"])
+    return result
 
 
 def create_app(storage=None):
@@ -79,7 +90,7 @@ def create_app(storage=None):
             db.execute("DELETE FROM sessions WHERE expires <= ? OR token = ?",
                        (now, token_key(request.cookies.get(COOKIE, ""))))
             db.execute("INSERT INTO sessions VALUES (?,?,?)", (token_key(token), form.actor, now + MAX_AGE))
-            result = domain.snapshot(db, form.actor)
+            result = workspace_view(db, form.actor)
         response.set_cookie(COOKIE, token, max_age=MAX_AGE, httponly=True, samesite="strict", path="/",
                             secure=request.url.scheme == "https")
         return result
@@ -92,7 +103,7 @@ def create_app(storage=None):
     @app.get("/workspace")
     def workspace(request: Request):
         with storage.connection() as db:
-            return domain.snapshot(db, actor_for(db, request))
+            return workspace_view(db, actor_for(db, request))
 
     @app.get("/family")
     def family(request: Request):
@@ -280,7 +291,12 @@ def create_app(storage=None):
         with storage.connection() as db:
             actor = actor_for(db, request)
             scoped = domain.records(db, actor, patient)
-            return {"records": scoped, "discrepancies": domain.disagreements(db, scoped)}
+            return {"records": scoped, "discrepancies": with_care_links(db, actor, domain.disagreements(db, scoped))}
+
+    @app.get("/patients/{patient}/doctor-summary")
+    def doctor_summary(patient: models.Identifier, request: Request):
+        with storage.connection() as db:
+            return care.summary(db, actor_for(db, request), patient)
 
     @app.post("/ask")
     def ask(form: models.Question, request: Request):
@@ -307,6 +323,17 @@ def create_app(storage=None):
             if not found:
                 raise domain.missing()
             return found[0]
+
+    @app.get("/tasks/{task_id}/handover")
+    def handover(task_id: models.Identifier, request: Request):
+        with storage.connection() as db:
+            return care.handover(db, actor_for(db, request), task_id)
+
+    @app.post("/tasks/{task_id}/evidence")
+    def task_evidence(task_id: models.Identifier, form: models.EvidenceAttachment, request: Request):
+        with storage.connection(write=True) as db:
+            care.attach(db, actor_for(db, request), task_id, form.sourceId)
+        return {"ok": True}
 
     @app.post("/tasks")
     def add_task(form: models.Draft, request: Request):

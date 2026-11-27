@@ -73,6 +73,16 @@ node tests/voice-smoke.mjs
 node tests/voice-smoke.mjs --native
 ```
 
+## Try a clarification handover and doctor visit summary
+
+1. As **Anika**, review the two fictional prescriptions in Vault, leaving the later change uncertain. From the discrepancy in Memory, draft a clarification task for **Rohan**, confirm the details and assign it.
+2. As **Rohan**, accept the responsibility. Request record access in Circle if needed. As **Papa**, approve the requested prescription access. The task itself grants no medical access.
+3. Upload and review the fictional [clinician clarification](fixtures/documents/demo-clarification.pdf) as an authorized reviewer. As **Rohan**, open the accepted handover and link the reviewed source. Completing the task preserves its history and leaves the discrepancy unresolved.
+4. As **Anika**, record the clinician confirmation in Memory using the separate supporting source. Ask about the documented medication change and open the cited original. Confirmation records what the source documents.
+5. Open **Doctor visit summary** in Care or ask “Papa ki medical history doctor ko dikhane ke liye ready karo.” Review the coverage notice and select **Print or save PDF**. The app rechecks access before opening the browser print dialog. Printed or saved copies cannot be remotely revoked.
+
+Run `node tests/care-smoke.mjs` on a fresh synthetic Compose volume using the same browser test driver as above. After restarting both services with the same volume, run `node tests/care-smoke.mjs --restart` to check that the linked evidence, completed handover and reviewed state persisted.
+
 ## API
 
 Browser requests use the same-origin `/api` prefix.
@@ -82,6 +92,6 @@ Browser requests use the same-origin `/api` prefix.
 | Workspace | `GET /health`, `GET /session`, `POST /demo/session`, `GET /workspace`, `GET /family` |
 | Circle | `POST /relationships/{patient}`, `POST /patients/{patient}/consents`, `POST /patients/{patient}/access-requests` |
 | Vault and Memory | `GET /patients/{patient}/documents`, `POST /patients/{patient}/documents?kind=Prescription` (multipart field `file`), `POST /patients/{patient}/samples/{sample}`, `GET /documents/{id}`, `GET /documents/{id}/file`, `POST /documents/{id}/draft`, `POST /documents/{id}/review`, `POST /documents/{id}/confirmation`, `GET /patients/{patient}/timeline` |
-| Ask and Care | `POST /ask`, `POST /ask/reset`, `GET /tasks`, `GET /tasks/{id}`, `POST /tasks`, `POST /tasks/{id}/transition` |
+| Ask and Care | `POST /ask`, `POST /ask/reset`, `GET /tasks`, `GET /tasks/{id}`, `POST /tasks`, `POST /tasks/{id}/transition`, `GET /tasks/{id}/handover`, `POST /tasks/{id}/evidence`, `GET /patients/{patient}/doctor-summary` |
 
 The [implementation plan](docs/IMPLEMENTATION-PLAN.md), [status log](docs/STATUS.md), and [brand kit](brand/BRAND.md) describe the approved direction, verification, and shared tokens. See [AGENTS.md](AGENTS.md) for repository instructions.

@@ -251,3 +251,20 @@ small { font-size: 12px; }
 .voice-disclosure { margin: .6rem 0; }
 .voice-status { display: grid; justify-items: start; gap: .65rem; margin: .75rem 0; }
 .comparison-grid { margin-top: 0; }
+.visit-print { max-width: 52rem; }
+.packet-sources, .visit-records { display: grid; gap: .55rem; }
+.visit-records > li { padding-block: .5rem; border-bottom: 1px solid var(--line); }
+
+@media print {
+  body:has(.doctor-summary-page) { background: white; color: black; }
+  body:has(.doctor-summary-page) .sidebar,
+  body:has(.doctor-summary-page) .mobile-nav,
+  body:has(.doctor-summary-page) .topbar,
+  body:has(.doctor-summary-page) .skip,
+  .doctor-summary-page .screen-only { display: none !important; }
+  body:has(.doctor-summary-page) .app-frame,
+  body:has(.doctor-summary-page) .main { display: block; padding: 0; margin: 0; max-width: none; }
+  .doctor-summary-page .visit-print { max-width: none; padding: 0; border: 0; box-shadow: none; }
+  .visit-records > li { break-inside: avoid; }
+  .visit-print a { color: black; min-height: 0; text-decoration: underline; }
+}

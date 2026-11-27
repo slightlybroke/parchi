@@ -57,6 +57,16 @@
 - `node tests/voice-smoke.mjs --native` attempted native Chrome capture with browser permission, without fake audio or human speech. Chrome enumerated three input devices and returned an audio-capture error. Live transcription and audible playback remain unverified. [Manual microphone and playback steps](../README.md#verify-microphone-and-spoken-playback) are available. Sarvam was deferred.
 - Stop for Phase 4 review. Phase 5 has not started.
 
+## Phase 5 · 28 November 2026 IST
+
+- Care shows a task-linked handover with current evidence access, discrepancy status, linked review revisions and a Circle request path. Assigning and accepting a task leave record permissions unchanged.
+- Memory links discrepancies to their clarification tasks. Caregivers can link reviewed evidence after accepting the task. Task completion and evidence linkage leave clinical confirmation to the existing source-backed Memory workflow.
+- Care and contextual Ask open a print-friendly, authorized doctor visit summary. Ask also previews appointment handovers and offers editable clarification drafts with explicit confirmation. No packages or external AI or speech providers were added.
+- The Docker backend suite passed 24 tests, including all 19 prior tests. The live browser smoke exercised the new workflow at mobile width, generated a browser PDF, and verified handover and print denial after revocation. The existing Phase 4 synthetic volume migrated to SQLite v4 with uploads, reviewed records, consent, tasks and audit history intact.
+- `npm run lint`, `npm run build` and `npm run typecheck` passed. `docker compose -p parchi-phase5 up --build -d --wait --wait-timeout 90` started both services healthy without an `.env` or API keys. The main screen returned HTTP 200 on port 3000.
+- `node tests/care-smoke.mjs --restart` verified the linked evidence, completed task, clinician confirmation and original PDF bytes after both containers restarted. `node tests/voice-smoke.mjs` passed against a separate fresh Compose volume with mocked browser speech and live upload, Ask, task and consent operations.
+- Context remains limited to one task-linked handover, with at most one automatically surfaced recent authorized reviewed observation. Source review and clinician confirmation still require an authorized reviewer. Physical microphone transcription and audible playback remain pending manual verification.
+
 ## Update template
 - Date / phase:
 - Completed:

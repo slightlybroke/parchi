@@ -4,7 +4,7 @@ import re
 import unicodedata
 from datetime import date
 
-from . import domain, temporal
+from . import care, domain, temporal
 
 ALIASES = {
     "father": ("papa", "father", "dad", "pitaji", "पापा", "पिता", "पिताजी"),
@@ -72,6 +72,54 @@ def clarification(message):
     return {"type": "clarify", "message": message}
 
 
+def visit_summary_request(text):
+    return has(text, ("doctor visit summary", "visit summary", "prepare for doctor", "doctor summary", "डॉक्टर सारांश")) or (
+        has(text, ("doctor", "clinician", "डॉक्टर")) and has(text, ("history", "medical history", "इतिहास"))
+        and has(text, ("ready", "prepare", "dikhane", "दिखाने", "तैयार"))
+    )
+
+
+def appointment_handover(db, actor, intent, kinship):
+    caregivers, unclear_caregiver = references(db, actor, intent[1], kinship)
+    patients, unclear_patient = references(db, actor, intent[2], kinship)
+    if unclear_caregiver or unclear_patient or len(caregivers) != 1 or len(patients) != 1:
+        return clarification("Name one caregiver and the family member whose appointment you mean.")
+    assignee, patient = next(iter(caregivers)), next(iter(patients))
+    eligible = [
+        task for task in domain.task_views(db, actor) if task["assignee"] == assignee
+        and task["patientId"] == patient and task["status"] in ("Assigned", "Accepted")
+        and has(normalize(task["title"]), ("appointment", "visit", "follow up"))
+    ]
+    if len(eligible) > 1:
+        return clarification("More than one appointment task matches. Open Care to choose the handover.")
+    if not eligible:
+        return {"type": "empty"}
+    return {"type": "handover-preview", "handover": care.handover(db, actor, eligible[0]["id"])}
+
+
+def open_disputes(db, actor, patient):
+    rows = [item for item in domain.records(db, actor, patient) if item["doc"]["kind"] == "Prescription"]
+    return [item for item in domain.disagreements(db, rows) if not item.get("confirmation")]
+
+
+def clarification_draft(db, actor, patient, context):
+    if not domain.manages(db, actor, patient) or not domain.readable(db, actor, patient, "Prescription"):
+        return {"type": "restricted"}
+    disputes = open_disputes(db, actor, patient)
+    if context and context["source"]:
+        ids = {context["source"], context["focus"]}
+        related = [item for item in disputes if item["unclear"]["doc"]["id"] in ids]
+        disputes = related or disputes
+    if len(disputes) != 1:
+        return clarification("Open the unresolved change in Memory to choose the clarification task source.")
+    source = disputes[0]["unclear"]["doc"]
+    return {"type": "task-draft", "draft": {
+        "patientId": patient, "assignee": None, "title": "Obtain clarification from the clinician",
+        "due": None, "source": source, "discrepancyId": source["id"], "confirmation": "required",
+        "consent": "The caregiver needs patient-granted access to open the source.",
+    }}
+
+
 def care_draft(db, actor, selection, text, raw, kinship):
     # Only the leading assignment phrase names an assignee. Other person references name the patient.
     assignment = re.search(r"^(.{1,65}?) (?:ko|को) (.+)$", text)
@@ -91,7 +139,7 @@ def care_draft(db, actor, selection, text, raw, kinship):
         return clarification("Choose a caregiver who can accept tasks in this demo.")
     responsibility = assignment[2]
     actions = (
-        (("collect", "pick up", "laane", "lene", "लेने", "लाने"), "Collect the medicines"),
+        (("collect", "pick up", "lane", "lana", "laane", "lene", "लेने", "लाने"), "Collect the medicines"),
         (("clarify", "clarification", "confirm", "puchho", "poochho", "puchne", "poochne", "पूछो", "पूछने", "पुष्टि"), "Obtain clarification from the clinician"),
         (("book", "schedule", "appointment", "appointment book", "अपॉइंटमेंट"), "Arrange a follow-up appointment"),
     )
@@ -111,16 +159,19 @@ def care_draft(db, actor, selection, text, raw, kinship):
     elif has(responsibility, ("tomorrow", "today", "kal", "aaj", "कल", "आज")):
         return clarification("Say the exact due date, or leave it blank and set it in the draft.")
     source = None
+    discrepancy_id = None
     if domain.readable(db, actor, patient, "Prescription"):
         items = [item for item in domain.records(db, actor, patient) if item["doc"]["kind"] == "Prescription"]
         disputes = [item for item in domain.disagreements(db, items) if not item.get("confirmation")]
         if title == "Obtain clarification from the clinician" and len(disputes) == 1:
             source = disputes[0]["unclear"]["doc"]
+            discrepancy_id = source["id"]
         elif len(items) == 1:
             source = items[0]["doc"]
     return {"type": "task-draft", "draft": {
         "patientId": patient, "assignee": assignee, "title": title, "due": due, "source": source,
         "confirmation": "required", "consent": "Source access is checked separately from assignment.",
+        **({"discrepancyId": discrepancy_id} if discrepancy_id else {}),
     }}
 
 
@@ -133,6 +184,26 @@ def ask(db, actor, session, selected, question, kinship):
     ):
         return {"type": "unsupported"}
     intents = {key for key, phrases in PHRASES.items() if has(text, phrases)}
+    appointment = re.fullmatch(r"what (?:does|should) (.+?) (?:need for|bring to) (.+)", text)
+    if appointment:
+        return appointment_handover(db, actor, appointment, kinship)
+    context = db.execute("SELECT * FROM ask_context WHERE session=? AND selection=?", (session, selected)).fetchone()
+    if visit_summary_request(text):
+        people, unclear = references(db, actor, text, kinship)
+        if unclear or len(people) > 1:
+            return clarification("Choose one family member for the doctor visit summary.")
+        patient = next(iter(people), context["patient"] if context else selected)
+        if not any(domain.readable(db, actor, patient, kind) for kind in domain.KINDS):
+            return {"type": "restricted"}
+        return {"type": "doctor-summary", "summary": care.summary(db, actor, patient)}
+    if text.startswith(("doctor se ", "डॉक्टर से ", "clinician se ")) and has(
+        text, ("confirm", "clarify", "puchho", "पूछो", "पुष्टि")
+    ):
+        people, unclear = references(db, actor, text, kinship)
+        if unclear or len(people) > 1:
+            return clarification("Choose one family member for the clarification task.")
+        patient = next(iter(people), context["patient"] if context else selected)
+        return clarification_draft(db, actor, patient, context if context and context["patient"] == patient else None)
     if "task" in intents:
         if text.startswith(("draft a care task", "draft a task")):
             people, unclear = references(db, actor, text, kinship)
@@ -143,7 +214,6 @@ def ask(db, actor, session, selected, question, kinship):
     patients, unclear = references(db, actor, text, kinship)
     if unclear or len(patients) > 1:
         return clarification("Which family member’s records should I use? Select one person or say their full name.")
-    context = db.execute("SELECT * FROM ask_context WHERE session=? AND selection=?", (session, selected)).fetchone()
     follow = bool(intents & {"compare", "previous", "original"})
     patient = next(iter(patients), context["patient"] if follow and context else selected)
     if context and context["patient"] != patient:

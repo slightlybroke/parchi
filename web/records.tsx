@@ -285,7 +285,8 @@ export function Memory() {
         </form>
       </details>}
       {!conflict.confirmation && canManage(state, state.patient) &&
-        <Link className="text-link" href={`/care/new?source=${conflict.unclear.doc.id}`}>Draft a clarification task <ArrowUpRight size={15} /></Link>}
+        <Link className="text-link" href={`/care/new?source=${conflict.unclear.doc.id}&clarification=${conflict.unclear.doc.id}`}>Draft a clarification task <ArrowUpRight size={15} /></Link>}
+      {conflict.careTasks?.map((task) => <Link key={task.id} className="text-link" href={`/care/${task.id}`}>Clarification handover · {task.status}</Link>)}
     </div>)}
     <div className="filter-row"><button type="button" className="button secondary" aria-pressed={!medicationOnly} onClick={() => setMedicationOnly(false)}>All events</button>
       <button type="button" className="button secondary" aria-pressed={medicationOnly} onClick={() => setMedicationOnly(true)}>Medication changes</button></div>

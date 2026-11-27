@@ -49,6 +49,9 @@ if __name__ == "__main__":
                                     "Follow-up: 16 December 2026"),
         "demo-ambiguous": prescription("Date: 2026-11-30", "Medication: Medicine Q", "Action: Unknown",
                                        "Instructions: Change note is incomplete"),
+        "demo-clarification": prescription("Date: 2026-12-01", "Medication: Medicine B", "Action: Replace",
+                                           "Replaces: Medicine A", "Clinician: Demo Clinician One",
+                                           "Instructions: Replace Medicine A with Medicine B"),
     }
     destination = Path(__file__).with_name("documents")
     destination.mkdir(exist_ok=True)

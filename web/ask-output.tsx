@@ -26,7 +26,8 @@ export function CareDraftCard({ draft }: { draft: Draft }) {
     try {
       const result = await dispatch({ type: "draft", patientId: draft.patientId,
         title: String(fields.get("title")), assignee: fields.get("assignee") as ActorId,
-        due: String(fields.get("due")), sourceId: String(fields.get("source")) || undefined });
+        due: String(fields.get("due")), sourceId: draft.discrepancyId ?? (String(fields.get("source")) || undefined),
+        discrepancyId: draft.discrepancyId });
       if (result?.id) {
         await dispatch({ type: "patient", patient: draft.patientId });
         router.push(`/care/${result.id}`);
@@ -40,15 +41,16 @@ export function CareDraftCard({ draft }: { draft: Draft }) {
     <p>For {state.family[draft.patientId].name}. {draft.consent}</p>
     <label>Responsibility<input name="title" defaultValue={draft.title} maxLength={100} required /></label>
     <div className="form-columns">
-      <label>Proposed assignee<select name="assignee" defaultValue={draft.assignee}>
+      <label>Proposed assignee<select name="assignee" required defaultValue={draft.assignee ?? ""}>
+        {!draft.assignee && <option value="" disabled>Choose a caregiver</option>}
         {actors.map((actor) => <option key={actor} value={actor}>{state.family[actor].name}</option>)}
       </select></label>
       <label>Due date (optional)<input type="date" name="due" defaultValue={draft.due ?? ""} /></label>
     </div>
-    <label>Source record (optional)<select name="source" defaultValue={draft.source?.id ?? ""}>
+    {!draft.discrepancyId && <label>Source record (optional)<select name="source" defaultValue={draft.source?.id ?? ""}>
       <option value="">No source selected</option>
       {records.map((doc) => <option key={doc.id} value={doc.id}>{doc.title} · {dateLabel(doc.date)}</option>)}
-    </select></label>
+    </select></label>}
     {draft.source && <Link className="text-link" href={`/vault/${draft.source.id}#original`}>Open suggested source</Link>}
     <label className="check-line"><input type="checkbox" checked={confirmed} onChange={(event) => setConfirmed(event.target.checked)} /> I checked the patient, recipient and responsibility.</label>
     <button className="button primary" type="submit" disabled={!confirmed || saving}>Save care draft</button>

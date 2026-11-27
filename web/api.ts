@@ -1,4 +1,4 @@
-import type { Action, AskResult, Demo, Snapshot } from "./demo";
+import type { Action, AskResult, Demo, Handover, Snapshot, VisitSummary } from "./demo";
 import type { DocumentDetail, PersonId } from "./fixtures";
 
 export class ApiError extends Error {
@@ -37,6 +37,10 @@ export const askApi = (patientId: PersonId, question: string, signal?: AbortSign
 
 export const resetAsk = () => request<{ ok: boolean }>("/ask/reset", {});
 export const currentWorkspace = (signal?: AbortSignal) => request<Snapshot>("/workspace", undefined, signal);
+export const handoverApi = (taskId: string, signal: AbortSignal) =>
+  request<Handover>(`/tasks/${encodeURIComponent(taskId)}/handover`, undefined, signal);
+export const visitSummaryApi = (patient: PersonId, signal?: AbortSignal) =>
+  request<VisitSummary>(`/patients/${patient}/doctor-summary`, undefined, signal);
 
 export const originalApi = (id: string, signal: AbortSignal) =>
   request<Blob>(`/documents/${encodeURIComponent(id)}/file`, undefined, signal, true);
@@ -81,7 +85,11 @@ export async function updateWorkspace(state: Demo, action: Exclude<Action, { typ
       break;
     case "draft":
       ({ id } = await request<{ id: string }>("/tasks", { patientId: action.patientId ?? state.patient, title: action.title,
-        assignee: action.assignee, due: action.due || null, sourceId: action.sourceId }));
+        assignee: action.assignee, due: action.due || null, sourceId: action.sourceId,
+        discrepancyId: action.discrepancyId, confirmed: true }));
+      break;
+    case "attach":
+      await request(`/tasks/${action.taskId}/evidence`, { sourceId: action.sourceId, confirmed: true });
       break;
     case "task":
       await request(`/tasks/${action.id}/transition`, { status: action.status });

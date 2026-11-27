@@ -70,3 +70,13 @@ Record future decisions with date, alternatives, tradeoffs and approval status. 
 | Resolve kinship relative to the actor and keep scoped follow-up references server-side | Implemented | Relative roles come from the fictional family graph and custom aliases from the existing database. SQLite v3 stores selected patient, resolved scope and source IDs without saving query transcripts. Identity rotation, expiry, revocation and explicit reset clear context. |
 | Keep care drafts separate from assignment | Implemented | Ask proposes a patient, assignee, task and optional source/date. The user edits and confirms before the existing Care API creates a draft. The assignment and acceptance gates carry forward. |
 | Defer enhanced Sarvam STT/TTS | Deferred | Native recognition, typed fallback and deterministic Ask take priority. The optional service would add audio transport, provider consent and separate verification. No provider settings or credentials were introduced. |
+
+## Phase 5 contextual handovers · 28 November 2026 IST
+
+| Decision | Status | Reason |
+|---|---|---|
+| Add task-to-discrepancy and task-to-review links in SQLite v4 | Implemented | The additive migration retains existing tasks, consent and originals. Evidence links keep the reviewed revision and actor. Inserting a link and its audit entry uses the same transaction. |
+| Authorize task ownership and medical evidence independently | Implemented | Assignment gives the caregiver a responsibility to accept. Evidence is read under current Circle permissions. Delegated task titles use standard responsibility wording to avoid disclosing medical information from free text. |
+| Keep task completion, evidence linkage and clinician-source confirmation distinct | Implemented | A completed task may still have an unresolved discrepancy. Only appropriate reviewed, attributable evidence can support a clinician-source confirmation in Memory. Corrections and links preserve history. |
+| Generate a scoped visit summary and print in the browser | Implemented | Use current reviewed record projections on open and again before app-initiated printing. State scope limitations on the page and make clear that printed or saved copies cannot be remotely revoked. No export storage, public sharing or PDF dependency was added. |
+| Reuse bounded Ask and explicit draft confirmation | Implemented | Ask can open a summary, show a permission-checked handover or propose a contextual clarification draft. Assignment and acceptance still use the Care transitions. Native microphone and audible playback remain pending human verification. |

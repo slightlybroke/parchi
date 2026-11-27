@@ -7,6 +7,8 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Care, Circle, TaskRow } from "./collaboration";
 import { askApi, currentWorkspace, resetAsk } from "./api";
 import { CareDraftCard, Comparison, sourceIds, spokenSummary } from "./ask-output";
+import { PacketContents } from "./care-packet";
+import { DoctorSummary } from "./visit-summary";
 import { usePlayback, useVoice, type VoiceLanguage } from "./voice";
 import { canManage, discrepancy, type AskResult } from "./demo";
 import { dateLabel, family, patients, prompts } from "./fixtures";
@@ -76,6 +78,16 @@ function AskResultView({ result }: { result: AskResult }) {
     case "task": return <section className="panel answer-panel"><h2>Draft a care responsibility</h2><p>Choose an assignee and confirm the handover in Care.</p><Link className="button primary" href="/care/new">Open task draft <ArrowRight size={16} /></Link></section>;
     case "task-draft": return <CareDraftCard draft={result.draft} />;
     case "comparison": return <Comparison result={result} />;
+    case "doctor-summary": return <section className="panel answer-panel">
+      <h2>Doctor visit summary · {result.summary.patient}</h2>
+      <p>{result.summary.partial ? "Partial history. Includes only authorized reviewed records." : "Includes the reviewed records currently available to this identity."}</p>
+      <Link className="button primary" href={`/care/summary?patient=${result.summary.patientId}`}>Open doctor visit summary <ArrowRight size={16} /></Link>
+    </section>;
+    case "handover-preview": return <section className="panel form-stack answer-panel">
+      <h2>Handover preview</h2><p>{result.handover.task.title} · {result.handover.task.status}</p>
+      <PacketContents packet={result.handover} />
+      <Link className="button secondary" href={`/care/${result.handover.task.id}`}>Open care task</Link>
+    </section>;
     case "original": return <section className="panel answer-panel"><h2>Original reviewed source</h2>
       <RecordLink doc={result.record.doc} />
       <Link className="text-link" href={`/vault/${result.record.doc.id}#original`}>Preview original · page {result.record.event.page}</Link>
@@ -264,7 +276,7 @@ export function Screen({ section, id, review }: { section: string; id?: string; 
     case "memory": return <Memory />;
     case "ask": return <Ask key={contextKey} />;
     case "circle": return <Circle key={contextKey} />;
-    case "care": return id === "new" && !canManage(state, state.patient) ?
+    case "care": return id === "summary" ? <DoctorSummary key={contextKey} /> : id === "new" && !canManage(state, state.patient) ?
       <Notice tone="denied" title="Task drafting unavailable"><button className="text-link" onClick={() => router.push("/care")}>Back to Care</button></Notice> :
       <Care key={`${contextKey}:${id}`} id={id === "new" ? undefined : id} fromAsk={id === "new"} />;
     default: return <Home />;

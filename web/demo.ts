@@ -2,7 +2,25 @@ import { type ActorId, type CareTask, type Document, type Grant, type Kind, type
 
 type RecordWithEvidence = { doc: Document; event: ReviewedEvent };
 type Discrepancy = { unclear: RecordWithEvidence; earlier: RecordWithEvidence;
+  careTasks?: { id: string; status: TaskStatus }[];
   confirmation?: { source: RecordWithEvidence; attribution: string; recordedAt: string } };
+
+export type ReviewedSource = { id: string; title: string; kind: Kind; date: string; page: number };
+export type Handover = {
+  task: CareTask;
+  sources: ReviewedSource[];
+  attachments: { source: ReviewedSource; revision: number; actor: ActorId; attachedAt: string; superseded: boolean }[];
+  observation: { value: string; source: ReviewedSource } | null;
+  discrepancy: { status: string; sources: ReviewedSource[]; confirmation: ReviewedSource | null } | null;
+  accessRequired: boolean;
+  canAttach: boolean;
+};
+export type VisitSummary = {
+  patientId: PersonId; patient: string; generatedAt: string; partial: boolean; conditions: string[];
+  records: { source: ReviewedSource; effectiveDate?: string | null; medicine: string; action: ReviewedEvent["action"];
+    target: string; observation: string; uncertain: boolean; followUp: string }[];
+  questions: { prompt: string; sources: ReviewedSource[] }[];
+};
 
 export type Snapshot = {
   actor: ActorId;
@@ -29,7 +47,8 @@ export type Action =
   | { type: "confirmation"; documentId: string; sourceId: string; attribution: string }
   | { type: "consent"; recipient: ActorId; kind: Kind; revoke?: boolean }
   | { type: "request"; kind: Kind }
-  | { type: "draft"; title: string; assignee: ActorId; due: string; sourceId?: string; patientId?: PersonId }
+  | { type: "draft"; title: string; assignee: ActorId; due: string; sourceId?: string; patientId?: PersonId; discrepancyId?: string }
+  | { type: "attach"; taskId: string; sourceId: string }
   | { type: "task"; id: string; status: TaskStatus };
 
 export function canManage(state: Demo, patient: PersonId) {
@@ -52,7 +71,9 @@ export type AskResult =
   | { type: "prescription" | "lab" | "follow-up" | "original"; record: RecordWithEvidence }
   | { type: "history" | "conflict" | "uncertain"; records: RecordWithEvidence[] }
   | { type: "comparison"; records: [RecordWithEvidence, RecordWithEvidence]; unresolved: boolean }
-  | { type: "task-draft"; draft: { patientId: PersonId; assignee: ActorId; title: string; due: string | null;
-      source: Document | null; confirmation: "required"; consent: string } }
+  | { type: "task-draft"; draft: { patientId: PersonId; assignee: ActorId | null; title: string; due: string | null;
+      source: Document | null; discrepancyId?: string; confirmation: "required"; consent: string } }
+  | { type: "doctor-summary"; summary: VisitSummary }
+  | { type: "handover-preview"; handover: Handover }
   | { type: "clarify"; message?: string }
   | { type: "task" | "restricted" | "unsupported" | "empty" };
