@@ -13,7 +13,7 @@ from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import UploadFile
 from starlette.formparsers import MultiPartException, MultiPartParser
 
-from . import domain, ingestion, models, temporal
+from . import ask as intelligence, domain, ingestion, models, temporal
 from .storage import configured_storage, encode
 
 COOKIE = "parchi_demo"
@@ -124,6 +124,10 @@ def create_app(storage=None):
                           ON CONFLICT(patient,recipient,kind) DO UPDATE SET revoked=excluded.revoked""",
                        (patient, form.recipient, form.kind, form.revoke))
             domain.audit(db, actor, "consent:revoke" if form.revoke else "consent:grant", form.recipient)
+            if form.revoke:
+                db.execute("""DELETE FROM ask_context WHERE patient=? AND kind=?
+                           AND session IN (SELECT token FROM sessions WHERE actor=?)""",
+                           (patient, form.kind, form.recipient))
         return {"ok": True}
 
     @app.post("/patients/{patient}/access-requests")
@@ -280,8 +284,16 @@ def create_app(storage=None):
 
     @app.post("/ask")
     def ask(form: models.Question, request: Request):
-        with storage.connection() as db:
-            return domain.answer(db, actor_for(db, request), form.patientId, form.question)
+        with storage.connection(write=True) as db:
+            return intelligence.ask(db, actor_for(db, request), token_key(request.cookies.get(COOKIE, "")),
+                                    form.patientId, form.question, storage.catalog["kinship"])
+
+    @app.post("/ask/reset")
+    def reset_ask(request: Request):
+        with storage.connection(write=True) as db:
+            actor_for(db, request)
+            db.execute("DELETE FROM ask_context WHERE session=?", (token_key(request.cookies.get(COOKIE, "")),))
+        return {"ok": True}
 
     @app.get("/tasks")
     def tasks(request: Request):

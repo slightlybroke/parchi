@@ -1,4 +1,9 @@
 {
+  "kinship": {
+    "anika": {"papa": "father", "mummy": "mother", "rohan": "brother"},
+    "rohan": {"papa": "father", "mummy": "mother", "anika": "sister"},
+    "papa": {"anika": "daughter", "rohan": "son"}
+  },
   "family": {
     "anika": {
       "name": "Anika",

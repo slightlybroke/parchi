@@ -47,6 +47,16 @@
 - `docker compose -p parchi-phase3-review up --build -d --wait` reached healthy web and API containers without a `.env` or API keys. The same-volume recreation preserved the uploaded PDF byte-for-byte, its reviewed event and the discrepancy.
 - Stop for Phase 3 review. Phase 4 voice and Ask/Circle work has not started.
 
+## Phase 4 · 28 November 2026 IST
+
+- Added explicit native and prefixed Web Speech recognition, Hindi/Hinglish and English (India) language choices, interim and editable final text, stop and cancel, and typed fallback. Parchi receives text queries and stores no audio. Browser recognition can use a remote speech service.
+- Added actor-relative alias resolution, reviewed source lookup, previous and original follow-ups, structured comparison, and editable care drafts. Session context stores scope and authorized source references. Revocation and identity changes invalidate results, and each turn rechecks access. Local-voice playback is opt-in and rechecks access before and during playback.
+- `docker build -f api/Dockerfile --target test -t parchi-phase4-test .` and `docker run --rm parchi-phase4-test` passed all 19 backend tests, including 13 earlier cases. Frontend `npm run lint`, `npm run build`, and `npm run typecheck` passed. SQLite v3 migration preserved Phase 3 uploaded originals.
+- `docker compose -p parchi-phase4 up --build -d --wait --wait-timeout 90` reached healthy web and API services on port 3000. Startup used no .env or API keys. The running review volume contains only synthetic smoke-test changes.
+- `node tests/voice-smoke.mjs` passed using mocked browser speech against the live Compose app. It covered recognition errors and fallback, editable text, playback controls and cancellation, real PDF upload and review, previous and comparison turns, a discrepancy, explicit draft confirmation and handover, and voice/text denial after revocation.
+- `node tests/voice-smoke.mjs --native` attempted native Chrome capture with browser permission, without fake audio or human speech. Chrome enumerated three input devices and returned an audio-capture error. Live transcription and audible playback remain unverified. [Manual microphone and playback steps](../README.md#verify-microphone-and-spoken-playback) are available. Sarvam was deferred.
+- Stop for Phase 4 review. Phase 5 has not started.
+
 ## Update template
 - Date / phase:
 - Completed:

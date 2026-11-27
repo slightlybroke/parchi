@@ -47,11 +47,31 @@ docker run --rm parchi-api-test
 
 ## Prototype boundaries
 
-Ask uses bounded, deterministic server retrieval in English, Hindi and Hinglish. The microphone shows the typed fallback.
+Ask uses bounded, deterministic server retrieval in English, Hindi and Hinglish. Typed input remains available throughout the voice flow.
+Ask supports reviewed prescriptions, source retrieval, prior records, comparisons, medication history, discrepancies, observations and care drafts. Relationships are relative to the acting demo identity. The server keeps a bounded follow-up context for each demo session and checks access again on each turn. Use **Clear follow-up context** to reset it.
 
 Vault accepts one PDF, JPEG or PNG at a time. Limits are 8 MiB, 20 PDF pages, and 12 million image pixels. Supply only fictional documents. Native PDF text extraction recognizes a small vocabulary of labeled fields and simple explicit instructions. PDF scans, JPEGs and PNGs without extractable text open for manual review with their originals intact. Tesseract and scanned-PDF rasterization are outside this checkpoint. Each review records one medication event or observation, with manual entry for fields the extractor cannot propose. Corrections append a revision, and extracts and drafts are excluded from Memory and Ask.
 
 The API compares dated source actions, keeps missing dates unknown, and distinguishes source transcription from clinical confirmation. A discrepancy can be linked to a separate reviewed clinician source that explicitly documents the action. The synthetic demo does not authenticate clinicians or establish current treatment.
+
+## Verify microphone and spoken playback
+
+1. Open [localhost:3000/ask](http://localhost:3000/ask) in a browser that exposes Web Speech Recognition. Start with current desktop Chrome. Recognition depends on the browser, OS, permissions, microphone and speech service. Use HTTPS on a remote host.
+2. In Vault, review the 27 November fictional sample as **Anika**. Switch to **Papa**, grant **Rohan** prescription access in Circle, then switch to **Rohan** and open Ask.
+3. Choose **Hindi / Hinglish**, read the disclosure, click the microphone, and grant permission if prompted. Say “Papa ki latest BP wali parchi dikhao.” Check the listening indicator and the transcript. Stop or let the browser finish, correct the transcript if needed, then click **Ask**. Open the linked source.
+4. Repeat with “Purani wali bhi dikhao” and “Dono mein kya change hua?” The earlier prescription and comparison should use the same context. Try **Play summary**, **Stop playback**, and **Mute spoken responses**. Playback uses an available local voice in the chosen language.
+5. As **Anika**, review the 28 November sample and leave its action unclear. Ask about Papa’s BP medicines, then say “Bhai ko Papa ki dawai par clinician se clarification ke liye bolo.” Edit and confirm the proposed draft. Assignment and acceptance remain separate steps.
+6. As **Papa**, revoke **Rohan**’s prescription access. Switch to **Rohan** and ask via microphone and text. Both paths must deny access. Also test declining browser permission and using typed input afterward.
+
+The browser may use a remote recognition service. Speak fictional details only. Parchi does not receive or store audio. Playback is explicit and uses local voices, where available. Sarvam and other enhanced providers are deferred. Browser support details are available in the [Web Speech API documentation](https://developer.mozilla.org/en-US/docs/Web/API/Web_Speech_API).
+
+For automated browser checks on a fresh synthetic Compose volume, install the test driver into the ignored cache and run the smoke test. The default test mocks speech APIs while using the live app, actual PDF uploads and actual server authorization. The native probe starts the browser API without mocks or human speech.
+
+```sh
+npm install --prefix .npm-cache/browser --no-save --no-package-lock playwright-core@1.65.1
+node tests/voice-smoke.mjs
+node tests/voice-smoke.mjs --native
+```
 
 ## API
 
@@ -62,6 +82,6 @@ Browser requests use the same-origin `/api` prefix.
 | Workspace | `GET /health`, `GET /session`, `POST /demo/session`, `GET /workspace`, `GET /family` |
 | Circle | `POST /relationships/{patient}`, `POST /patients/{patient}/consents`, `POST /patients/{patient}/access-requests` |
 | Vault and Memory | `GET /patients/{patient}/documents`, `POST /patients/{patient}/documents?kind=Prescription` (multipart field `file`), `POST /patients/{patient}/samples/{sample}`, `GET /documents/{id}`, `GET /documents/{id}/file`, `POST /documents/{id}/draft`, `POST /documents/{id}/review`, `POST /documents/{id}/confirmation`, `GET /patients/{patient}/timeline` |
-| Ask and Care | `POST /ask`, `GET /tasks`, `GET /tasks/{id}`, `POST /tasks`, `POST /tasks/{id}/transition` |
+| Ask and Care | `POST /ask`, `POST /ask/reset`, `GET /tasks`, `GET /tasks/{id}`, `POST /tasks`, `POST /tasks/{id}/transition` |
 
 The [implementation plan](docs/IMPLEMENTATION-PLAN.md), [status log](docs/STATUS.md), and [brand kit](brand/BRAND.md) describe the approved direction, verification, and shared tokens. See [AGENTS.md](AGENTS.md) for repository instructions.

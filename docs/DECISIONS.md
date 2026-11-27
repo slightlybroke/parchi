@@ -60,3 +60,13 @@ Record future decisions with date, alternatives, tradeoffs and approval status. 
 | SQLite v2 migration with separate ingestion, draft, revision, and source-confirmation tables | Implemented | Preserve the Phase 2 seed and existing volume. Originals are immutable and duplicate bytes are scoped by patient. Review appends a revision inside a transaction. Corrections link to the previous review and refresh the projection. |
 | Project medication history by effective date, then document date | Implemented | Upload order and medication omission do not assert changes. Explicit stops and exact-name replacements require quotes. Undated or ambiguous evidence stays visible, with separately recorded clinician-source attribution. |
 | Hide incoming unreviewed files from read-only delegates | Implemented | Owners and scoped reviewers can correct assignment and extraction first. Protected detail and file reads are reauthorized. Linked care task titles are redacted when the source is outside the actor's scope. |
+
+## Phase 4 contextual Ask and browser voice · 28 November 2026 IST
+
+| Decision | Status | Reason |
+|---|---|---|
+| Use Web Speech recognition behind a small frontend provider interface | Implemented | Uses native or prefixed recognition, explicit activation, editable final text, typed fallback and lifecycle cleanup. Browser recognition can involve a remote speech service. No Parchi audio upload or dependency is required. |
+| Opt-in speech synthesis with local language voices | Implemented | The spoken text is also visible. The client rechecks source access before playback and during playback. Local voices avoid initiating a provider transfer of the response. |
+| Resolve kinship relative to the actor and keep scoped follow-up references server-side | Implemented | Relative roles come from the fictional family graph and custom aliases from the existing database. SQLite v3 stores selected patient, resolved scope and source IDs without saving query transcripts. Identity rotation, expiry, revocation and explicit reset clear context. |
+| Keep care drafts separate from assignment | Implemented | Ask proposes a patient, assignee, task and optional source/date. The user edits and confirms before the existing Care API creates a draft. The assignment and acceptance gates carry forward. |
+| Defer enhanced Sarvam STT/TTS | Deferred | Native recognition, typed fallback and deterministic Ask take priority. The optional service would add audio transport, provider consent and separate verification. No provider settings or credentials were introduced. |

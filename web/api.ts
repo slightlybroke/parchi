@@ -32,8 +32,11 @@ export async function openWorkspace(signal?: AbortSignal) {
   }
 }
 
-export const askApi = (patientId: PersonId, question: string) =>
-  request<AskResult>("/ask", { patientId, question });
+export const askApi = (patientId: PersonId, question: string, signal?: AbortSignal) =>
+  request<AskResult>("/ask", { patientId, question }, signal);
+
+export const resetAsk = () => request<{ ok: boolean }>("/ask/reset", {});
+export const currentWorkspace = (signal?: AbortSignal) => request<Snapshot>("/workspace", undefined, signal);
 
 export const originalApi = (id: string, signal: AbortSignal) =>
   request<Blob>(`/documents/${encodeURIComponent(id)}/file`, undefined, signal, true);
@@ -77,7 +80,7 @@ export async function updateWorkspace(state: Demo, action: Exclude<Action, { typ
       await request(`${patient}/access-requests`, { kind: action.kind });
       break;
     case "draft":
-      ({ id } = await request<{ id: string }>("/tasks", { patientId: state.patient, title: action.title,
+      ({ id } = await request<{ id: string }>("/tasks", { patientId: action.patientId ?? state.patient, title: action.title,
         assignee: action.assignee, due: action.due || null, sourceId: action.sourceId }));
       break;
     case "task":

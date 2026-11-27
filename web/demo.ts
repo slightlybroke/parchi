@@ -29,7 +29,7 @@ export type Action =
   | { type: "confirmation"; documentId: string; sourceId: string; attribution: string }
   | { type: "consent"; recipient: ActorId; kind: Kind; revoke?: boolean }
   | { type: "request"; kind: Kind }
-  | { type: "draft"; title: string; assignee: ActorId; due: string; sourceId?: string }
+  | { type: "draft"; title: string; assignee: ActorId; due: string; sourceId?: string; patientId?: PersonId }
   | { type: "task"; id: string; status: TaskStatus };
 
 export function canManage(state: Demo, patient: PersonId) {
@@ -49,6 +49,10 @@ export function discrepancy(state: Demo, patient: PersonId) {
 }
 
 export type AskResult =
-  | { type: "prescription" | "lab" | "follow-up"; record: RecordWithEvidence }
+  | { type: "prescription" | "lab" | "follow-up" | "original"; record: RecordWithEvidence }
   | { type: "history" | "conflict" | "uncertain"; records: RecordWithEvidence[] }
-  | { type: "task" | "restricted" | "unsupported" | "empty" | "clarify" };
+  | { type: "comparison"; records: [RecordWithEvidence, RecordWithEvidence]; unresolved: boolean }
+  | { type: "task-draft"; draft: { patientId: PersonId; assignee: ActorId; title: string; due: string | null;
+      source: Document | null; confirmation: "required"; consent: string } }
+  | { type: "clarify"; message?: string }
+  | { type: "task" | "restricted" | "unsupported" | "empty" };

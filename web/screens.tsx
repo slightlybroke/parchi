@@ -3,9 +3,11 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowDownRight, ArrowRight, ArrowUpRight, AudioLines, CalendarDays, ChevronRight, FileText, Mic, Send, ShieldCheck } from "lucide-react";
-import { useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Care, Circle, TaskRow } from "./collaboration";
-import { askApi } from "./api";
+import { askApi, currentWorkspace, resetAsk } from "./api";
+import { CareDraftCard, Comparison, sourceIds, spokenSummary } from "./ask-output";
+import { usePlayback, useVoice, type VoiceLanguage } from "./voice";
 import { canManage, discrepancy, type AskResult } from "./demo";
 import { dateLabel, family, patients, prompts } from "./fixtures";
 import { DocumentScreen, Memory, Vault } from "./records";
@@ -68,10 +70,16 @@ function Home() {
 function AskResultView({ result }: { result: AskResult }) {
   switch (result.type) {
     case "restricted": return <Notice tone="denied" title="Access restricted">This demo identity does not have the needed scope. Visit <Link href="/circle">Circle</Link> to check access.</Notice>;
-    case "clarify": return <Notice title="Confirm which family member you mean">Choose the intended patient before asking again.</Notice>;
+    case "clarify": return <Notice title="One detail to clarify">{result.message ?? "Choose the intended patient before asking again."}</Notice>;
     case "unsupported": return <Notice title="This question is outside the demo">Try a prescription, medication history, lab report, recorded follow-up or care task.</Notice>;
     case "empty": return <Empty title="No matching reviewed records">Try another question or check Vault for available records.</Empty>;
     case "task": return <section className="panel answer-panel"><h2>Draft a care responsibility</h2><p>Choose an assignee and confirm the handover in Care.</p><Link className="button primary" href="/care/new">Open task draft <ArrowRight size={16} /></Link></section>;
+    case "task-draft": return <CareDraftCard draft={result.draft} />;
+    case "comparison": return <Comparison result={result} />;
+    case "original": return <section className="panel answer-panel"><h2>Original reviewed source</h2>
+      <RecordLink doc={result.record.doc} />
+      <Link className="text-link" href={`/vault/${result.record.doc.id}#original`}>Preview original · page {result.record.event.page}</Link>
+    </section>;
     case "conflict": return <section className="answer-stack">
       <Notice tone="warning" title="Unresolved medication discrepancy">These records leave the medication change unclear. Ask the prescribing clinician or pharmacist to confirm.</Notice>
       <div className="row-list">{result.records.map(({ doc, event }) => <div key={doc.id}><p className="evidence-caption">{event.medicine} · {event.action}</p><RecordLink doc={doc} /></div>)}</div>
@@ -100,42 +108,147 @@ function Ask() {
   const { state } = useDemo();
   const [input, setInput] = useState("");
   const [submitted, setSubmitted] = useState("");
-  const [mic, setMic] = useState(false);
+  const [language, setLanguage] = useState<VoiceLanguage>("hi-IN");
+  const [muted, setMuted] = useState(false);
   const [result, setResult] = useState<AskResult>();
   const [loading, setLoading] = useState(false);
   const [failed, setFailed] = useState(false);
+  const [feedback, setFeedback] = useState("");
+  const request = useRef<AbortController | null>(null);
+  const playbackCheck = useRef<AbortController | null>(null);
+  const voice = useVoice(language, setInput);
+  const playback = usePlayback();
+  const { playing, stop: stopPlayback } = playback;
+  const recording = voice.phase !== "idle";
+  const summary = result && spokenSummary(result, language);
+  const actor = state.actor;
+  useEffect(() => () => {
+    request.current?.abort();
+    playbackCheck.current?.abort();
+  }, []);
+
+  useEffect(() => {
+    if (!playing || !result) return;
+    const ids = sourceIds(result);
+    const controller = new AbortController();
+    const timer = window.setInterval(async () => {
+      try {
+        const current = await currentWorkspace(controller.signal);
+        if (!controller.signal.aborted && (current.actor !== actor || !ids.every((id) => current.documents.some((doc) => doc.id === id)))) {
+          stopPlayback();
+          setResult(undefined);
+          setSubmitted("");
+          setFeedback("Access changed. Ask again to refresh the result.");
+        }
+      } catch {
+        if (!controller.signal.aborted) stopPlayback();
+      }
+    }, 2000);
+    return () => { controller.abort(); window.clearInterval(timer); };
+  }, [playing, stopPlayback, result, actor]);
+
+  async function speak() {
+    if (!result || !summary || muted) return;
+    setFeedback("");
+    playbackCheck.current?.abort();
+    const controller = new AbortController();
+    playbackCheck.current = controller;
+    try {
+      const current = await currentWorkspace(controller.signal);
+      if (controller.signal.aborted) return;
+      if (current.actor !== actor || !sourceIds(result).every((id) => current.documents.some((doc) => doc.id === id))) {
+        setResult(undefined);
+        setSubmitted("");
+        setFeedback("Access changed. Ask again to refresh the result.");
+        return;
+      }
+      playback.play(summary, language);
+    } catch {
+      if (!controller.signal.aborted) setFeedback("Could not recheck source access for playback.");
+    }
+  }
+
+  async function clearContext() {
+    playbackCheck.current?.abort();
+    playback.stop();
+    voice.cancel();
+    setResult(undefined);
+    setSubmitted("");
+    setInput("");
+    setFeedback("");
+    try {
+      await resetAsk();
+      setFeedback("Follow-up context cleared.");
+    } catch {
+      setFeedback("Could not clear server context. Try again.");
+    }
+  }
+
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!input.trim() || loading) return;
+    if (!input.trim() || loading || recording) return;
+    const controller = new AbortController();
+    request.current = controller;
+    playbackCheck.current?.abort();
+    playback.stop();
+    setFeedback("");
     setSubmitted(input.trim());
     setLoading(true);
     setFailed(false);
     setResult(undefined);
     try {
-      setResult(await askApi(state.patient, input.trim()));
+      const answer = await askApi(state.patient, input.trim(), controller.signal);
+      if (!controller.signal.aborted) setResult(answer);
     } catch {
-      setFailed(true);
+      if (!controller.signal.aborted) setFailed(true);
     } finally {
-      setLoading(false);
+      if (!controller.signal.aborted) setLoading(false);
     }
   }
   return <>
     <PageTitle title="Ask Parchi" description="Find information already documented in your family’s records." action={<PatientPicker />} />
     <section className="ask-console">
-      <div className="ask-intro"><button type="button" className="mic-button" aria-label="Microphone options" aria-expanded={mic} onClick={() => setMic(!mic)}><Mic size={25} aria-hidden="true" /></button>
+      <div className="ask-intro"><button type="button" className="mic-button" aria-label="Start microphone" disabled={recording || loading} onClick={() => {
+        playbackCheck.current?.abort(); playback.stop(); voice.start();
+      }}><Mic size={25} aria-hidden="true" /></button>
         <div><h2>What would you like to find?</h2><p>Searching fictional records for {family[state.patient].name}</p></div>
       </div>
-      {mic && <Notice title="Microphone unavailable in this prototype">Type your question or try a sample. The demo does not record or transcribe audio.</Notice>}
+      <div className="voice-settings action-row">
+        <label>Voice language <select className="field-control" value={language} disabled={recording} onChange={(event) => {
+          playbackCheck.current?.abort(); playback.stop(); setLanguage(event.target.value as VoiceLanguage);
+        }}><option value="hi-IN">Hindi / Hinglish</option><option value="en-IN">English (India)</option></select></label>
+        <label className="check-line"><input type="checkbox" checked={muted} onChange={(event) => {
+          setMuted(event.target.checked); playbackCheck.current?.abort(); playback.stop();
+        }} /> Mute spoken responses</label>
+      </div>
+      <p className="voice-disclosure">Browser recognition may send audio to a speech service. Speak fictional details only. You can type instead.</p>
+      {recording && <div className="voice-status" role="status">
+        <strong>{voice.phase === "listening" ? "Listening…" : voice.phase === "finishing" ? "Finishing transcription…" : "Starting microphone…"}</strong>
+        {voice.interim && <p dir="auto">{voice.interim}</p>}
+        <div className="action-row">
+          <button className="button secondary" type="button" disabled={voice.phase === "finishing"} onClick={voice.stop}>Stop listening</button>
+          <button className="button secondary" type="button" onClick={voice.cancel}>Cancel recording</button>
+        </div>
+      </div>}
+      {voice.error && <p className="notice warning" role="alert">{voice.error}</p>}
       <form className="question-form" onSubmit={submit}><label className="sr-only" htmlFor="question">Your question</label>
-        <input id="question" value={input} onChange={(event) => setInput(event.target.value)} maxLength={240} placeholder="e.g. Find Papa’s latest prescription" />
-        <button type="submit" className="button primary" disabled={!input.trim() || loading}><Send size={17} aria-hidden="true" /> Ask</button>
+        <input id="question" value={input} readOnly={recording} onChange={(event) => setInput(event.target.value)} maxLength={240} placeholder="e.g. Find Papa’s latest prescription" />
+        <button type="submit" className="button primary" disabled={!input.trim() || loading || recording}><Send size={17} aria-hidden="true" /> Ask</button>
       </form>
+      <button type="button" className="text-link" disabled={loading} onClick={clearContext}>Clear follow-up context</button>
     </section>
     {loading && <p role="status">Searching fictional records…</p>}
     {failed && <p role="alert" className="notice denied">Ask is unavailable. Try submitting again.</p>}
-    {result && <section className="result-region" aria-live="polite" aria-label="Fictional record result"><SectionTitle title="From the records" /><p className="submitted-question" dir="auto">{submitted}</p><AskResultView result={result} /></section>}
+    {feedback && <p role="status">{feedback}</p>}
+    {result && <section className="result-region" aria-live="polite" aria-label="Fictional record result"><SectionTitle title="From the records" /><p className="submitted-question" dir="auto">{submitted}</p><AskResultView result={result} />
+      {summary && <div className="voice-status">
+        <p lang={language}>{summary}</p>
+        <button className="button secondary" type="button" disabled={muted || recording} onClick={playback.playing ? playback.stop : speak}>{playback.playing ? "Stop playback" : "Play summary"}</button>
+        {playback.error && <p role="status">{playback.error}</p>}
+      </div>}
+    </section>}
     <div className="suggestions"><strong>Try an example</strong><div className="action-row">{prompts.map((prompt) =>
-      <button className="button secondary suggestion" key={prompt.label} type="button" lang={prompt.lang} onClick={() => {
+      <button className="button secondary suggestion" key={prompt.label} type="button" disabled={recording} lang={prompt.lang} onClick={() => {
         setInput(prompt.query); document.getElementById("question")?.focus();
       }}>{prompt.label}<ArrowDownRight size={14} aria-hidden="true" /></button>)}</div></div>
   </>;
@@ -144,7 +257,8 @@ function Ask() {
 export function Screen({ section, id, review }: { section: string; id?: string; review: boolean }) {
   const { state } = useDemo();
   const router = useRouter();
-  const contextKey = `${state.actor}:${state.patient}:${state.capabilities[state.patient].read.join(",")}`;
+  const scopeKey = patients.map((patient) => state.capabilities[patient].read.join(",")).join("|");
+  const contextKey = `${state.actor}:${state.patient}:${scopeKey}`;
   switch (section) {
     case "vault": return id ? <DocumentScreen key={`${contextKey}:${id}`} id={id} review={review} /> : <Vault key={state.actor} />;
     case "memory": return <Memory />;

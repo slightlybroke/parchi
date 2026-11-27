@@ -3,7 +3,7 @@ WORKDIR /app
 ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 PARCHI_DATA_DIR=/data
 COPY api/requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt && mkdir /data && chown 10001:10001 /data
-COPY api/main.py api/domain.py api/models.py api/storage.py api/ingestion.py api/extract.py api/temporal.py api/schema.sql api/migration_2.sql ./api/
+COPY api/main.py api/domain.py api/models.py api/storage.py api/ingestion.py api/extract.py api/temporal.py api/ask.py api/schema.sql api/migration_2.sql api/migration_3.sql ./api/
 COPY fixtures/demo.json ./fixtures/
 COPY fixtures/documents/ ./fixtures/documents/
 USER 10001:10001
@@ -13,9 +13,9 @@ FROM runtime AS test
 USER root
 COPY api/requirements-test.txt .
 RUN pip install --no-cache-dir -r requirements-test.txt
-COPY api/test_api.py api/test_documents.py ./api/
+COPY api/test_api.py api/test_documents.py api/test_ask.py ./api/
 COPY fixtures/make_demo_pdfs.py ./fixtures/
 USER 10001:10001
-CMD ["python", "-m", "unittest", "-v", "api.test_api", "api.test_documents"]
+CMD ["python", "-m", "unittest", "-v", "api.test_api", "api.test_documents", "api.test_ask"]
 
 FROM runtime AS production

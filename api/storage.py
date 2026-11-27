@@ -71,13 +71,16 @@ class Storage:
         self.originals.mkdir(parents=True, exist_ok=True)
         with self.connection() as db:
             version = db.execute("PRAGMA user_version").fetchone()[0]
-            if version > 2:
+            if version > 3:
                 raise RuntimeError("Database schema is newer than this application")
             if version == 0:
                 schema = Path(__file__).with_name("schema.sql").read_text(encoding="utf-8")
                 db.executescript("BEGIN IMMEDIATE;\n" + schema + "\nCOMMIT;")
             if version < 2:
                 migration = Path(__file__).with_name("migration_2.sql").read_text(encoding="utf-8")
+                db.executescript("BEGIN IMMEDIATE;\n" + migration + "\nCOMMIT;")
+            if version < 3:
+                migration = Path(__file__).with_name("migration_3.sql").read_text(encoding="utf-8")
                 db.executescript("BEGIN IMMEDIATE;\n" + migration + "\nCOMMIT;")
         with self.connection(write=True) as db:
             if db.execute("SELECT 1 FROM applied_seeds WHERE version = 1").fetchone():
