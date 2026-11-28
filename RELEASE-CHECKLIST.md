@@ -17,6 +17,9 @@
 
 ## Submission preparation
 
+- [x] Prepare the [Phase 7A submission packet](submission/SUBMISSION-CHECKLIST.md) against the approved Phase 6 candidate.
+- [x] Review tracked files and documentation links for public readiness.
+- [ ] Rehearse the scripted journey in a disposable synthetic workspace and time the final cut.
 - [ ] Project owner confirms the repository license and release approval.
 - [ ] Public GitHub URL · pending publication approval.
 - [ ] Public or unlisted product demo video up to three minutes · pending recording and publication approval.

@@ -75,6 +75,13 @@
 - Reviewed nine screens at 320, 390, 768 and 1440 pixels. Captured 18 final screenshots at 390 and 1440 pixels in `docs/screenshots/`. Tested speech controls with mocks against the live API. Native Chrome began listening without human speech. Physical transcription, audible playback and human visual acceptance remain open.
 - Updated the evaluator README and documented original contributions, prototype privacy limits and submission requirements. Stop for human acceptance. The owner must still decide licensing and approve any publication.
 
+## Phase 7A · 28 November 2026 IST
+
+- Verified the initial worktree was clean at approved candidate `0dac5de65d516d07be80239ccfe2cbde5c606798`. Prepared the [submission materials](../submission/SUBMISSION-CHECKLIST.md) and updated the [release checklist](../RELEASE-CHECKLIST.md) as a documentation-only follow-up.
+- Inspected tracked artifacts and repository-relative documentation links. Counted 3,372 nonblank runtime source lines and 1,060 nonblank verification and fixture-generator lines at the candidate. See the [reproducible method](../submission/HACKATHON-CONTRIBUTIONS.md#reproduce-the-source-count).
+- The technical brief carries forward Phase 6 verification. Phase 7A did not rerun the engineering suite. Physical transcription, audible playback, evaluator-browser PDF checks and human visual acceptance remain open.
+- Stop after preparation. Licensing, Git metadata visibility, publication approval, Wispr Flow evidence, recording, final pitch PDF and final link checks are pending. See the [link placeholders](../submission/LINKS.md).
+
 ## Update template
 - Date / phase:
 - Completed:
