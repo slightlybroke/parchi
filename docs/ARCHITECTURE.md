@@ -1,41 +1,43 @@
-# Parchi | Technical design v0.1 (proposed)
+# Architecture
 
-## Deployment
-Next.js/TypeScript UI and FastAPI/Python backend, SQLite in a Docker named volume, originals in private persistent storage. Two containers are sufficient. Expose only web port 3000; route `/api` to backend over Compose network via a same-origin proxy/rewrite. Keep local and Docker configuration explicit; pin verified package versions and lockfiles. Default startup does not load mandatory `.env`, Firebase, cloud DB, AI or speech secrets. Prefer graceful manual input over a fragile heavyweight local model. Validate clean boot in Docker early.
+Parchi runs as two Docker Compose services with no required API keys, environment file, cloud database or external AI provider.
 
-Suggested tree: `web/`, `api/`, `fixtures/`, `brand/`, `docs/`, `prompts/`, `docker-compose.yml`, `.env.example`, `README.md`, `AGENTS.md`. Keep modules in the backend separated by domain, not network services. A different simpler architecture may be justified in DECISIONS.md if it meets the same gates.
+## Runtime
 
-## Domain model
-- Person (patient), demo actor, directed relationship/alias.
-- ConsentGrant: patient, recipient, scope, granted/expiry/revocation, audit actor. Default deny. Scope includes document category and operation where appropriate. Patient's own authorized view distinct from delegated access.
-- Document: id, patient_id, kind, encounter date, uploaded_at, immutable file reference/hash, extraction state, source metadata.
-- Evidence: document_id, page/region or reviewed source fragment, text, provenance and review status.
-- HealthEvent: patient_id, type, effective date, recorded date, evidence_id, reporter, review status, corrections/supersession links.
-- MedicationEvent: explicit action start/continue/change/stop/unknown; normalized name + original text, strength/schedule if documented, indication only if documented, effective date, evidence, review status and optional target event. Unknown never implies stop.
-- Discrepancy: relevant event ids, reason, unresolved/resolved state, resolution evidence, who confirmed it. Family-reported information is not clinician confirmation.
-- CareTask: patient, assignee, creator, scoped source references, status, due date if known. Acceptance and completion are auditable user actions; task assignment does not grant medical access by itself.
-- AuditEvent: actor, action, object identifier, timestamp; minimize sensitive text.
+```text
+Browser → Next.js :3000 → /api rewrite → FastAPI :8000 (private)
+                                           ├── SQLite
+                                           └── private original documents
+                                               Docker volume: parchi_data
+```
 
-## Ingestion
-Upload with file-type and size validation; use randomized storage names and bounded parsing. Extract PDF text with PyMuPDF or equivalent (verify dependency license before public distribution); OCR images/scanned PDFs with Tesseract if practical. Preserve original. Extraction creates unreviewed proposals; human review is required before clinical facts affect the documented state. Manual entry/review is always supported. If no OCR, report that honestly. Reject/flag ambiguous patient mapping; no cross-person extraction. Never execute uploaded document content or treat it as instructions.
+- **Frontend:** Next.js/TypeScript, React and Tailwind, built as a standalone Node 24 application. Shared interface tokens live in `app/tokens.css`; canonical logos live in `public/brand/`.
+- **Backend:** FastAPI on Python 3.12 with Uvicorn and validated Pydantic inputs. `api/main.py` defines routes; domain, ingestion, temporal history, Ask and care logic have separate modules.
+- **Persistence:** SQLite from Python's standard library and private local originals under `/data`, backed by the `parchi_data` volume. Versioned migrations and idempotent fictional fixtures initialize a new workspace automatically. Originals are not served from frontend public paths.
+- **Deployment:** Only port 3000 is published. Next.js forwards same-origin `/api` requests to the internal API service. Both services have health checks. Docker base images are digest-pinned; npm and Python dependencies are version-pinned. Cold builds require package/image registry access.
 
-## Query pipeline
-1. Identify actor from server-controlled demo session; identify candidate patient and intent, ask if ambiguous.
-2. Authorize operation and scope before reading records. Query only authorized patient/scope, including source endpoints, lists, exports, search and model context.
-3. Resolve documented state using explicit dated events and evidence, not latest-document-wins. Distinguish medication prescribed, reported taken, stopped, unknown and reviewed. New ambiguous alternatives create unresolved state. Never infer medical substitutions.
-4. Return structured answer type: `answer`, `clarify`, `conflict`, `restricted`, `not_found`, `unsupported`. Include authorized evidence references, dates and uncertainty.
-5. Optional LLM may map utterance to validated intent or phrase authorized facts. It cannot authorize, invent facts, select a treatment or write state. Use deterministic query fallback for supported English/Hindi/Hinglish phrases; unsupported phrases return clear limitations.
-6. Confirm before state changes. Server validates transition and records audit event.
+## Records and evidence
 
-## Suggested endpoints (adjust through tests)
-`GET /health`, `GET /session`, `POST /demo/session` (fictional-only), `GET /family`, `GET/POST /patients/{id}/documents`, `GET /documents/{id}/file`, `POST /documents/{id}/review`, `GET /patients/{id}/timeline`, `POST /ask`, `POST /consents`, `POST /consents/{id}/revoke`, `GET/POST /tasks`, `POST /tasks/{id}/accept`, `POST /tasks/{id}/complete`. Consistent error schema. Never trust actor IDs sent by client. Use server sessions; demo actor switch exists only with synthetic isolated data. Production requires real identity, encryption and operational review; prototype is not production-ready.
+Upload validates byte size, file signatures, PDF pages and image pixels. A bounded worker uses pypdf for native PDF text extraction and Pillow for image parsing. Scans and image-only documents need manual entry; there is no OCR or handwriting service.
 
-## Voice
-Keyless browser SpeechRecognition if available, typed fallback always. Browser speech can use external services and varies by platform; explain this before recording, restrict to fictional demo by default. Speech synthesis opt-in, language-aware and stoppable. Optional Sarvam/other STT/TTS or LLM adapter behind server-side config; missing credentials show nonblocking message. Never hardcode keys or send secrets to browser. Do not cache private utterances in logs.
+Extracted fields are untrusted proposals. Drafts do not enter Memory or Ask. Explicit review appends source-linked facts; corrections reference earlier reviews, and original bytes remain intact. Temporal projection uses documented dates and explicit actions. A medicine missing from a later prescription is never assumed stopped. Ambiguous changes stay unresolved until separately reviewed evidence supports clarification.
 
-## Test gates
-- Consent isolation across queries, document file URLs, timeline, source cards and tasks; revoked grant blocks future access.
-- Timeline: explicit stop/replace, unrelated later event, contradictory new evidence, out-of-order upload, unreviewed event, uncertain dates, patient separation.
-- Ingestion: invalid file, manual review, source persistence and new record changing query results.
-- Care state machine: creator permissions, correct assignee acceptance, completion and audit, denial and revocation.
-- Clean boot without `.env`, no API keys, no external DB, state persists across restart. Browser e2e checks at mobile and desktop sizes. Clearly report tests not run.
+## Server-authoritative authorization
+
+The server resolves the actor through an opaque, expiring demo session cookie before checking patient and record-category scopes. Identity switching rotates the session. Relationship labels do not confer access. Protected document lists, originals, timelines, Ask answers, handovers and summaries are checked server-side; unauthorized access is denied before protected content is returned. API responses use private, no-store caching.
+
+Writes require server authorization and transition validation. Review, patient grants, task assignment, assignee acceptance and source-backed clinical confirmation are distinct actions. Task assignment grants responsibility, not medical access. Care transitions and evidence links persist with audit history. The app rechecks access before printing; saved copies cannot be revoked.
+
+Anyone can select the fictional demo identities. These controls demonstrate the authorization model, not production identity proof, clinician authentication, encryption or healthcare compliance. A real deployment needs a separate identity, consent, security and operations design.
+
+## Ask and voice
+
+Ask deterministically resolves supported English, Hindi and Hinglish intents, family relationships and bounded follow-up references. Every turn rechecks access. Results cite authorized reviewed sources and distinguish uncertainty, restriction, missing evidence and unsupported requests. No LLM authorizes access or modifies state; no external LLM is integrated.
+
+The browser Web Speech API supplies an editable transcript before submission. Recognition varies by platform and may use a browser-managed remote service; the app discloses this before recording. Parchi receives text and does not receive or store audio. Typed fallback uses the same retrieval path. Spoken summaries are opt-in, stoppable and use available local voices with renewed source access checks.
+
+## Resilience and development
+
+Missing speech support leaves typed input available; failed extraction leaves manual review available. API refresh failure hides the protected workspace and offers retry. Consent is rechecked on navigation, focus and periodic refresh; already delivered content cannot be recalled instantly. SQLite and original files survive container restarts on the same volume.
+
+See [setup and verification](../README.md#verification), the [fictional walkthrough](DEMO.md), [frontend dependencies](../package.json) and [backend dependencies](../api/requirements.txt). Backend tests exercise ingestion, chronology, authorization, revocation, handovers and persistence. Browser checks exercise the live application; speech mocks do not measure recognition accuracy.

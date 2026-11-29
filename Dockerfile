@@ -4,7 +4,6 @@ COPY package.json package-lock.json ./
 RUN npm ci
 COPY app ./app
 COPY web ./web
-COPY brand/tokens.css ./brand/tokens.css
 COPY public ./public
 COPY tsconfig.json postcss.config.mjs next.config.mjs ./
 ENV NEXT_TELEMETRY_DISABLED=1

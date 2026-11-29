@@ -10,8 +10,6 @@
 !web/**
 !public/
 !public/**
-!brand/
-!brand/tokens.css
 !api/
 !api/*.py
 !api/*.sql

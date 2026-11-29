@@ -1,4 +1,4 @@
-/* Parchi brand tokens v0.1. UI implementation should import or map these. */
+/* Shared Parchi interface tokens. */
 :root {
   --parchi-forest: #235846;
   --parchi-paper: #F5F4ED;

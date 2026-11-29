@@ -1,5 +1,5 @@
 @import "tailwindcss";
-@import "../brand/tokens.css";
+@import "./tokens.css";
 
 @theme inline {
   --color-paper: var(--parchi-paper);
