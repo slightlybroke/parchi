@@ -36,7 +36,7 @@ function Home() {
       <summary>Explore the fictional demo <span>No account or API keys required.</span></summary>
       <p>See how another family member can take over with the patient’s permission.</p>
       <ol>
-        <li>As Anika, <Link href="/vault">review a fictional prescription in Vault</Link>.</li>
+        <li>As Shubham, <Link href="/vault">review a fictional prescription in Vault</Link>.</li>
         <li>Use <Link href="/circle">Circle</Link> and the Demo identity selector to try patient-controlled access.</li>
         <li><Link href="/ask">Ask for Papa’s prescription</Link> by typing or speaking, then open its source.</li>
       </ol>

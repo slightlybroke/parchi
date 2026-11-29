@@ -8,6 +8,8 @@ When one person holds the family’s prescriptions, appointment notes and care p
 
 ## Start the fictional demo
 
+Parchi was inspired by founder Shubham's personal experience managing family healthcare information. The demo caregiver uses his first name; all family profiles and medical information shown here are fictional, not his family's records.
+
 With Docker running, enter one command from the repository root:
 
 ```sh
@@ -44,6 +46,8 @@ docker compose down
 
 `docker compose down` keeps the database and originals. A fresh rehearsal can use `docker compose -p parchi-rehearsal up --build -d --wait` after stopping the instance on port 3000. To reset that disposable rehearsal only, first confirm the project and volume with `docker compose -p parchi-rehearsal ps` and `docker volume ls --filter label=com.docker.compose.project=parchi-rehearsal`. Then run `docker compose -p parchi-rehearsal down --volumes` and start it again. The reset erases that project's uploads, reviews, tasks, consent and sessions.
 
+For the personalized recording, use a fresh rehearsal volume: the primary caregiver displays as **Shubham**, with the stable internal ID `anika`. Existing seeded volumes retain their stored profile names; this display-only checkpoint does not migrate them. Keep earlier review volumes intact.
+
 For direct frontend development, use Node 24 with `npm ci` and `npm run dev`. Run the API separately and set `PARCHI_API_ORIGIN` in that shell if it differs from `http://127.0.0.1:8000`. The default Compose API stays internal. `.env.example` documents optional host settings. A frontend with an unavailable API shows a retry state.
 
 ### Checks
@@ -58,10 +62,10 @@ docker run --rm parchi-api-test
 
 ## Review the golden journey
 
-1. As **Anika**, open **Vault → Add record**. Upload [demo-upload.pdf](fixtures/documents/demo-upload.pdf) from disk, or select **Use 27 Nov sample** for the existing demo. Compare the original and extracted fields, save a draft if needed, then confirm the review. Open the entry in **Memory**.
+1. As **Shubham**, open **Vault → Add record**. Upload [demo-upload.pdf](fixtures/documents/demo-upload.pdf) from disk, or select **Use 27 Nov sample** for the existing demo. Compare the original and extracted fields, save a draft if needed, then confirm the review. Open the entry in **Memory**.
 2. Switch to **Papa**, open **Circle**, and grant **Rohan** read access to **Prescription**. Switch to **Rohan**, open **Ask**, and submit “Papa ki BP ki dawai.” Open the source from the result. Try this before granting access or after revoking it to see the restricted state.
-3. As **Anika**, upload [demo-ambiguous.pdf](fixtures/documents/demo-ambiguous.pdf) if you uploaded from disk in step 1. For the sample path use the **28 Nov sample**. Leave the action unclear and confirm the transcription. **Memory** and **Ask** show the unresolved evidence. A clarification task can be drafted from Memory.
-4. As **Anika**, open **Care → New task**, choose **Rohan**, save the draft and assign it. Switch to **Rohan**, accept the responsibility and mark it complete. Reload to see the saved history.
+3. As **Shubham**, upload [demo-ambiguous.pdf](fixtures/documents/demo-ambiguous.pdf) if you uploaded from disk in step 1. For the sample path use the **28 Nov sample**. Leave the action unclear and confirm the transcription. **Memory** and **Ask** show the unresolved evidence. A clarification task can be drafted from Memory.
+4. As **Shubham**, open **Care → New task**, choose **Rohan**, save the draft and assign it. Switch to **Rohan**, accept the responsibility and mark it complete. Reload to see the saved history.
 
 ## Prototype boundaries
 
@@ -75,10 +79,10 @@ The API compares dated source actions, keeps missing dates unknown, and distingu
 ## Verify microphone and spoken playback
 
 1. Open [localhost:3000/ask](http://localhost:3000/ask) in a browser that exposes Web Speech Recognition. Start with current desktop Chrome. Recognition depends on the browser, OS, permissions, microphone and speech service. Use HTTPS on a remote host.
-2. In Vault, review the 27 November fictional sample as **Anika**. Switch to **Papa**, grant **Rohan** prescription access in Circle, then switch to **Rohan** and open Ask.
+2. In Vault, review the 27 November fictional sample as **Shubham**. Switch to **Papa**, grant **Rohan** prescription access in Circle, then switch to **Rohan** and open Ask.
 3. Choose **Hindi / Hinglish**, read the disclosure, click the microphone, and grant permission if prompted. Try “पापा की बीपी की नई पर्ची दिखाओ” and “Papa ki latest BP wali parchi dikhao.” Try “Show Papa’s latest prescription” using **English (India)**. Check the listening indicator and transcript. Stop or let the browser finish, edit the transcript, then click **Ask** and open the linked source.
 4. Repeat with “Purani wali bhi dikhao” and “Dono mein kya change hua?” The earlier prescription and comparison should use the same context. Try **Play summary**, **Stop playback**, and **Mute spoken responses**. Playback uses an available local voice in the chosen language.
-5. As **Anika**, review the 28 November sample and leave its action unclear. Ask about Papa’s BP medicines, then say “Bhai ko Papa ki dawai par clinician se clarification ke liye bolo.” Edit and confirm the proposed draft. Assignment and acceptance remain separate steps.
+5. As **Shubham**, review the 28 November sample and leave its action unclear. Ask about Papa’s BP medicines, then say “Bhai ko Papa ki dawai par clinician se clarification ke liye bolo.” Edit and confirm the proposed draft. Assignment and acceptance remain separate steps.
 6. As **Papa**, revoke **Rohan**’s prescription access. Switch to **Rohan** and ask via microphone and text. Both paths must deny access. Also test declining browser permission and using typed input afterward.
 
 The browser may use a remote recognition service. Speak fictional details only. Parchi does not receive or store audio. Playback is explicit and uses local voices where available. Physical transcription and audible playback still require human verification. Browser support details are available in the [Web Speech API documentation](https://developer.mozilla.org/en-US/docs/Web/API/Web_Speech_API).
@@ -95,10 +99,10 @@ Run `node tests/release-review.mjs` to check the nine core screens and regenerat
 
 ## Try a clarification handover and doctor visit summary
 
-1. As **Anika**, review the two fictional prescriptions in Vault, leaving the later change uncertain. From the discrepancy in Memory, draft a clarification task for **Rohan**, confirm the details and assign it.
+1. As **Shubham**, review the two fictional prescriptions in Vault, leaving the later change uncertain. From the discrepancy in Memory, draft a clarification task for **Rohan**, confirm the details and assign it.
 2. As **Rohan**, accept the responsibility. Request record access in Circle if needed. As **Papa**, approve the requested prescription access. The task itself grants no medical access.
 3. Upload and review the fictional [clinician clarification](fixtures/documents/demo-clarification.pdf) as an authorized reviewer. As **Rohan**, open the accepted handover and link the reviewed source. Completing the task preserves its history and leaves the discrepancy unresolved.
-4. As **Anika**, record the clinician confirmation in Memory using the separate supporting source. Ask about the documented medication change and open the cited original. Confirmation records what the source documents.
+4. As **Shubham**, record the clinician confirmation in Memory using the separate supporting source. Ask about the documented medication change and open the cited original. Confirmation records what the source documents.
 5. Open **Doctor visit summary** in Care or ask “Papa ki medical history doctor ko dikhane ke liye ready karo.” Review the coverage notice and select **Print or save PDF**. The app rechecks access before opening the browser print dialog. Printed or saved copies cannot be remotely revoked.
 
 Run `node tests/care-smoke.mjs` on a fresh synthetic Compose volume using the same browser test driver as above. After restarting both services with the same volume, run `node tests/care-smoke.mjs --restart` to check that the linked evidence, completed handover and reviewed state persisted.

@@ -30,6 +30,12 @@ class ApiTest(unittest.TestCase):
         with TestClient(self.app) as app:
             self.assertEqual(app.get("/health").json(), {"status": "ok", "mode": "synthetic-demo"})
             anika = self.client("anika")
+            snapshot = anika.get("/workspace").json()
+            self.assertEqual(snapshot["actor"], "anika")
+            self.assertEqual(snapshot["family"]["anika"]["name"], "Shubham")
+            self.assertEqual(snapshot["family"]["anika"]["fullName"], "Shubham")
+            self.assertEqual(snapshot["family"]["anika"]["initials"], "S")
+            self.assertEqual(snapshot["family"]["rohan"]["name"], "Rohan")
             self.assertEqual(anika.post("/patients/papa/samples/rx-27", json={}).status_code, 200)
         with TestClient(create_app(self.storage)):
             with self.storage.connection() as db:

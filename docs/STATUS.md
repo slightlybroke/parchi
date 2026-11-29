@@ -1,5 +1,15 @@
 # Current project status
 
+## Demo personalization · 29 November 2026 IST
+
+- Changed the fictional primary caregiver's visible name to Shubham and initials to S in the frontend and fresh seed. Preserved `anika` IDs, kinship mappings, authorization, tasks, events, other family members including Rohan, and all medical originals. No dependencies, architecture or features changed.
+- Updated README, demo walkthrough, narration and product brief. The narration identifies founder Shubham's personal inspiration and explicitly distinguishes the fictional family and medical records. Existing volumes are not migrated; recording instructions require a fresh isolated rehearsal.
+- `npm run lint`, `npm run build` and `npm run typecheck` passed. `docker build -f api/Dockerfile --target test -t parchi-personalization-test .` followed by `docker run --rm parchi-personalization-test` passed all 24 tests, including fresh-seed name/ID assertions and restart coverage. The first run exposed an incorrect new test endpoint (`/session` has no family); corrected it to `/workspace` and reran successfully. The existing Starlette/HTTPX deprecation warning remains.
+- `docker compose -p parchi-personalization up --build -d --wait --wait-timeout 90` created a fresh volume and healthy services on port 3000 without keys or an environment file. `node tests/release-review.mjs` passed nine screens at 320, 390, 768 and 1440 px and refreshed all 18 release screenshots. Visually inspected desktop/mobile Home and mobile handover for the new name. [Desktop Home](screenshots/release-home-desktop.png) · [Mobile Home](screenshots/release-home-mobile.png) · [Handover](screenshots/release-handover-mobile.png).
+- `node tests/care-smoke.mjs` passed the live assignment, acceptance, source, confirmation, print and revocation workflow. After stopping that project, `docker compose -p parchi-personalization-voice up --build -d --wait --wait-timeout 90` created a second fresh volume; `node tests/voice-smoke.mjs` passed with mocked speech and the live API. Physical speech and audible playback remain unverified by this checkpoint.
+- Compared the seed structurally against HEAD: only the caregiver's three display fields differ. Medical original files and domain/policy implementation have no diff. Docker required its per-user absolute executable path and permission to reach the local engine. Test projects were stopped with volumes retained so port 3000 is free for the recording rehearsal.
+- Scope complete: local demo-personalization checkpoint only. No push, deployment or publication. Video recording and remaining submission work remain separate.
+
 ## Phase 0 · 28 November 2026 IST
 
 - Completed the context review, including the brand SVGs, and prepared the [implementation plan](IMPLEMENTATION-PLAN.md) for approval. Recorded proposed decisions in [DECISIONS.md](DECISIONS.md).

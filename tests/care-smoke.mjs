@@ -65,7 +65,7 @@ async function verifyBrowser() {
     await page.getByLabel("I checked the patient, caregiver and clarification source.").check();
     await button("Save draft").click();
     await button("Assign task").click();
-    await text("Assigned · Anika");
+    await text("Assigned · Shubham");
     const task = new URL(page.url()).pathname;
 
     await identity("rohan");

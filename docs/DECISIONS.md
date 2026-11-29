@@ -13,6 +13,11 @@
 
 Record future decisions with date, alternatives, tradeoffs and approval status. Do not silently change scope or brand.
 
+## Demo personalization · 29 November 2026 IST
+
+- At the founder's request, the fictional primary caregiver displays as Shubham (initial S), without an invented surname. Keep `anika` as the stable actor/person ID and preserve all relationship mappings, permissions, history and medical fixtures.
+- Update fresh-seed profiles and frontend labels only; no schema or existing-volume migration. Recording uses an isolated fresh demo volume. The founder's personal inspiration does not make any demo family profile or medical record real.
+
 ## Phase 0 proposals · 28 November 2026 IST
 
 | Decision | Status | Alternatives and tradeoffs |

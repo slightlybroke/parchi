@@ -167,7 +167,7 @@ async function verifyMocks() {
   await button("Save care draft").click();
   await button("Assign task").waitFor();
   await button("Assign task").click();
-  await text("Assigned · Anika");
+  await text("Assigned · Shubham");
 
   await switchTo("rohan");
   await button("Accept responsibility").click();

@@ -38,7 +38,7 @@ export type CareTask = {
 };
 
 export const family = {
-  anika: { name: "Anika", fullName: "Anika Rao", initials: "AR", role: "Primary caregiver", color: "sage" },
+  anika: { name: "Shubham", fullName: "Shubham", initials: "S", role: "Primary caregiver", color: "sage" },
   papa: { name: "Papa", fullName: "Dev Rao", initials: "DR", role: "Father", color: "sage" },
   mummy: { name: "Mummy", fullName: "Meera Rao", initials: "MR", role: "Mother", color: "rose" },
   rohan: { name: "Rohan", fullName: "Rohan Rao", initials: "RR", role: "Brother", color: "gold" },
