@@ -7,20 +7,53 @@ export class ApiError extends Error {
   }
 }
 
+let slowRequests = 0;
+const wakeListeners = new Set<(waking: boolean) => void>();
+
+function notifyWake() {
+  const waking = slowRequests > 0;
+  wakeListeners.forEach((listener) => listener(waking));
+}
+
+export function subscribeBackendWake(listener: (waking: boolean) => void) {
+  wakeListeners.add(listener);
+  listener(slowRequests > 0);
+  return () => {
+    wakeListeners.delete(listener);
+  };
+}
+
 async function request<T>(path: string, body?: object, signal?: AbortSignal, blob = false): Promise<T> {
-  const response = await fetch(`/api${path}`, {
-    cache: "no-store", signal,
-    ...(body && {
-      method: "POST",
-      headers: { ...(body instanceof FormData ? {} : { "Content-Type": "application/json" }), "X-Parchi-Demo": "workspace" },
-      body: body instanceof FormData ? body : JSON.stringify(body),
-    }),
-  });
-  if (!response.ok) {
-    const payload = await response.json().catch(() => null);
-    throw new ApiError(response.status, payload?.error?.message ?? "The Parchi service is unavailable. Try again.");
+  let markedSlow = false;
+  const timer = typeof window !== "undefined"
+    ? window.setTimeout(() => {
+        markedSlow = true;
+        slowRequests += 1;
+        notifyWake();
+      }, 2500)
+    : undefined;
+
+  try {
+    const response = await fetch(`/api${path}`, {
+      cache: "no-store", signal,
+      ...(body && {
+        method: "POST",
+        headers: { ...(body instanceof FormData ? {} : { "Content-Type": "application/json" }), "X-Parchi-Demo": "workspace" },
+        body: body instanceof FormData ? body : JSON.stringify(body),
+      }),
+    });
+    if (!response.ok) {
+      const payload = await response.json().catch(() => null);
+      throw new ApiError(response.status, payload?.error?.message ?? "The Parchi service is unavailable. Try again.");
+    }
+    return blob ? response.blob() as Promise<T> : response.json();
+  } finally {
+    if (timer !== undefined) window.clearTimeout(timer);
+    if (markedSlow) {
+      slowRequests = Math.max(0, slowRequests - 1);
+      notifyWake();
+    }
   }
-  return blob ? response.blob() as Promise<T> : response.json();
 }
 
 export async function openWorkspace(signal?: AbortSignal) {

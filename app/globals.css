@@ -275,3 +275,16 @@ small { font-size: 12px; }
   .visit-records > li { break-inside: avoid; }
   .visit-print a { color: black; min-height: 0; text-decoration: underline; }
 }
+
+.wake-banner {
+  position: sticky;
+  top: 0;
+  z-index: 60;
+  padding: 0.55rem 1rem;
+  text-align: center;
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: #fff;
+  background: #8b2635;
+  border-bottom: 1px solid rgba(0, 0, 0, 0.12);
+}

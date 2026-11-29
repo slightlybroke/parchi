@@ -5,7 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { AudioLines, BookOpen, ChevronDown, ClipboardList, FolderClosed, House, Info, UsersRound } from "lucide-react";
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
-import { ApiError, openWorkspace, updateWorkspace } from "./api";
+import { ApiError, openWorkspace, subscribeBackendWake, updateWorkspace } from "./api";
 import type { Action, Demo, Snapshot } from "./demo";
 import { actors, family, patients, type ActorId, type PersonId } from "./fixtures";
 
@@ -44,6 +44,7 @@ export function Workspace({ children }: { children: ReactNode }) {
   const [offline, setOffline] = useState(false);
   const [switching, setSwitching] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [waking, setWaking] = useState(false);
   const [retry, setRetry] = useState(0);
   const pending = useRef(false);
   const reading = useRef<AbortController | null>(null);
@@ -104,6 +105,8 @@ export function Workspace({ children }: { children: ReactNode }) {
     }
   }
 
+  useEffect(() => subscribeBackendWake(setWaking), []);
+
   function navLink(index: number, mobile = false) {
     const { href, title, icon: Icon, mobile: short } = navigation[index];
     const active = href === "/" ? path === "/" : path.startsWith(href) || (mobile && index === 1 && path === "/memory");
@@ -111,6 +114,11 @@ export function Workspace({ children }: { children: ReactNode }) {
   }
   return <DemoContext.Provider value={state ? { state, dispatch } : null}>
     <a className="skip" href="#workspace-main">Skip to content</a>
+    {waking && (
+      <div className="wake-banner" role="status" aria-live="polite">
+        Backend is waking up from sleep — this can take up to 30 seconds on first load…
+      </div>
+    )}
     <div className="app-frame">
       <aside className="sidebar">
         <Link href="/" className="logo" aria-label="Parchi home"><Image src="/brand/wordmark.svg" width={128} height={37} alt="parchi." priority /></Link>
